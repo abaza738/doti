@@ -1,0 +1,999 @@
+openapi: 3.1.0
+info:
+  title: Work Ledger API
+  version: 1.0.0
+  description: |
+    JSON API for Work Ledger. Auth is a `wl_session` cookie set by the OAuth flow.
+    State-changing requests must send `Content-Type: application/json` and an `Origin`
+    matching the frontend, or they get 403. Dates are `YYYY-MM-DD`, times RFC 3339.
+servers:
+  - url: https://api.example.com
+security:
+  - session: []
+
+paths:
+  /healthz:
+    get:
+      summary: Health check (database ping)
+      security: []
+      responses:
+        "200": { description: OK, content: { text/plain: { schema: { type: string } } } }
+
+  /auth/{provider}/start:
+    get:
+      summary: Start OAuth sign-in (or account linking with link=1)
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Provider"
+        - { name: tz, in: query, schema: { type: string }, description: IANA time zone used when the user is created }
+        - { name: link, in: query, schema: { type: string, enum: ["1"] } }
+      responses:
+        "302": { description: Redirect to the provider }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /auth/{provider}/callback:
+    get:
+      summary: OAuth callback; redirects to the frontend
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Provider"
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+      responses:
+        "302": { description: "Redirect to /log, or /sign-in?error=not_allowed|oauth_failed|oauth_cancelled" }
+  /auth/logout:
+    post:
+      summary: Sign out this session
+      security: []
+      responses:
+        "204": { description: Signed out }
+  /auth/logout-all:
+    post:
+      summary: Sign out every session
+      responses:
+        "204": { description: Signed out everywhere }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /auth/test-login:
+    post:
+      summary: Test-only sign-in (exists only when APP_ENV=test)
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties: { email: { type: string }, timeZone: { type: string } }
+      responses:
+        "204": { description: Signed in }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/unsubscribe:
+    get:
+      summary: Signed one-click link that turns a reminder off
+      security: []
+      parameters:
+        - { name: t, in: query, required: true, schema: { type: string } }
+      responses:
+        "302": { description: Redirect to /settings }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/openapi.yaml:
+    get:
+      summary: This document
+      security: []
+      responses:
+        "200": { description: OpenAPI spec, content: { application/yaml: { schema: { type: string } } } }
+
+  /api/me:
+    get:
+      summary: Current user and settings
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      summary: Update settings
+      requestBody: { $ref: "#/components/requestBodies/MeUpdate" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+    delete:
+      summary: Delete the account and all data
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties: { confirm: { type: string, const: delete my data } }
+      responses:
+        "204": { description: Deleted }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/me/test-email:
+    post:
+      summary: Send a test email to the user
+      responses:
+        "204": { description: Sent }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "502": { description: SMTP failure, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/sessions:
+    get:
+      summary: Active sessions
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties: { items: { type: array, items: { $ref: "#/components/schemas/Session" } } }
+  /api/sessions/{id}:
+    delete:
+      summary: Sign out one session
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "204": { description: Signed out }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/badges:
+    get:
+      summary: Tab badge counts
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Badges" } } } }
+  /api/events:
+    get:
+      summary: Server-Sent Events stream of change notifications
+      description: 'Each message is `data: {"type":"changed","resource":"commitments","id":"..."}`.'
+      responses:
+        "200": { description: Event stream, content: { text/event-stream: { schema: { $ref: "#/components/schemas/ChangeEvent" } } } }
+  /api/search:
+    get:
+      summary: Search every item type
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: all, in: query, schema: { type: string, enum: ["1"] }, description: 50 per type instead of 5 }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SearchResults" } } } }
+  /api/tags:
+    get:
+      summary: Tags used on log entries and wins
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties: { items: { type: array, items: { type: string } } }
+
+  /api/log-entries:
+    get:
+      summary: List log entries, newest first
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Tag"
+        - { name: person, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LogEntryPage" } } } }
+    post:
+      summary: Create a log entry
+      requestBody: { $ref: "#/components/requestBodies/LogEntryInput" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/LogEntry" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/log-entries/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LogEntry" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      requestBody: { $ref: "#/components/requestBodies/LogEntryPatch" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LogEntry" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      responses: { "204": { description: Soft-deleted }, "404": { $ref: "#/components/responses/NotFound" } }
+  /api/log-entries/{id}/restore:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      responses: { "204": { description: Restored }, "404": { $ref: "#/components/responses/NotFound" } }
+  /api/log-entries/{id}/win:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      summary: Save a log entry as a win
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                goalId: { type: [string, "null"], format: uuid }
+                impact: { type: [string, "null"], maxLength: 1000 }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Win" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/stats/log:
+    get:
+      summary: Last 7 days count, workday streak and 12-week heatmap
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LogStats" } } } }
+
+  /api/people:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - { name: archived, in: query, schema: { type: string, enum: ["true", "false"] } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PersonPage" } } } }
+    post:
+      requestBody: { $ref: "#/components/requestBodies/PersonInput" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Person" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/people/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Person" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      requestBody: { $ref: "#/components/requestBodies/PersonPatch" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Person" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      summary: Delete a person with no commitments
+      responses:
+        "204": { description: Soft-deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/people/{id}/restore:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      responses: { "204": { description: Restored }, "404": { $ref: "#/components/responses/NotFound" }, "409": { $ref: "#/components/responses/Conflict" } }
+  /api/people/{id}/one-on-one:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      summary: 1:1 prep data
+      description: Log entries since the last earlier entry with this person tagged "1:1", or the last 30 days.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/OneOnOne" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/commitments:
+    get:
+      summary: List commitments, overdue first, then by due date, then undated, then created
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - { name: status, in: query, schema: { type: string, enum: [open, closed, done, dropped, all] } }
+        - { name: direction, in: query, schema: { $ref: "#/components/schemas/Direction" } }
+        - { name: person, in: query, schema: { type: string, format: uuid } }
+        - { name: createdFrom, in: query, schema: { type: string, format: date } }
+        - { name: createdTo, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/CommitmentPage" } } } }
+    post:
+      requestBody: { $ref: "#/components/requestBodies/CommitmentInput" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Commitment" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/commitments/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Commitment" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      requestBody: { $ref: "#/components/requestBodies/CommitmentPatch" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Commitment" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      responses: { "204": { description: Soft-deleted }, "404": { $ref: "#/components/responses/NotFound" } }
+  /api/commitments/{id}/restore:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      responses: { "204": { description: Restored }, "404": { $ref: "#/components/responses/NotFound" } }
+
+  /api/goals:
+    get:
+      summary: List goals with win counts and check-ins; active first, in sort order
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/GoalStatus" } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/GoalPage" } } } }
+    post:
+      requestBody: { $ref: "#/components/requestBodies/GoalInput" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Goal" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/goals/reorder:
+    post:
+      summary: Set the order of goals
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties: { ids: { type: array, items: { type: string, format: uuid } } }
+      responses:
+        "204": { description: Reordered }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/goals/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Goal" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      requestBody: { $ref: "#/components/requestBodies/GoalPatch" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Goal" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      summary: Delete a goal and its check-ins; linked wins read as unlinked
+      responses: { "204": { description: Soft-deleted }, "404": { $ref: "#/components/responses/NotFound" } }
+  /api/goals/{id}/restore:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      responses: { "204": { description: Restored with its check-ins and win links }, "404": { $ref: "#/components/responses/NotFound" } }
+  /api/goals/{id}/checkins:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/CheckinPage" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Create or update the check-in for a month (default the current month)
+      requestBody: { $ref: "#/components/requestBodies/CheckinInput" }
+      responses:
+        "201": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/Checkin" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/goals/{id}/checkins/{cid}:
+    parameters: [{ $ref: "#/components/parameters/ID" }, { $ref: "#/components/parameters/CID" }]
+    get:
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Checkin" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      requestBody: { $ref: "#/components/requestBodies/CheckinInput" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Checkin" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      responses: { "204": { description: Soft-deleted }, "404": { $ref: "#/components/responses/NotFound" } }
+  /api/goals/{id}/checkins/{cid}/restore:
+    parameters: [{ $ref: "#/components/parameters/ID" }, { $ref: "#/components/parameters/CID" }]
+    post:
+      responses: { "204": { description: Restored }, "404": { $ref: "#/components/responses/NotFound" }, "409": { $ref: "#/components/responses/Conflict" } }
+
+  /api/wins:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Tag"
+        - { name: goal, in: query, schema: { type: string }, description: 'A goal id, or "none" for unlinked wins' }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WinPage" } } } }
+    post:
+      requestBody: { $ref: "#/components/requestBodies/WinInput" }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Win" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/wins/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Win" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      requestBody: { $ref: "#/components/requestBodies/WinPatch" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Win" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      responses: { "204": { description: Soft-deleted }, "404": { $ref: "#/components/responses/NotFound" } }
+  /api/wins/{id}/restore:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      responses: { "204": { description: Restored }, "404": { $ref: "#/components/responses/NotFound" }, "409": { $ref: "#/components/responses/Conflict" } }
+
+  /api/weekly-reviews:
+    get:
+      summary: Past reviews, newest week first
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WeeklyReviewPage" } } } }
+    post:
+      summary: Complete the review of a week (snapshot stats); completing again updates it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [weekStart]
+              properties:
+                weekStart: { type: string, format: date }
+                notes: { type: [string, "null"], maxLength: 5000 }
+      responses:
+        "201": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/WeeklyReview" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/weekly-reviews/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WeeklyReview" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { notes: { type: [string, "null"], maxLength: 5000 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WeeklyReview" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      responses: { "204": { description: Soft-deleted }, "404": { $ref: "#/components/responses/NotFound" } }
+  /api/weekly-reviews/{id}/restore:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      responses: { "204": { description: Restored }, "404": { $ref: "#/components/responses/NotFound" } }
+  /api/review/current:
+    get:
+      summary: Everything the review wizard needs for the current week
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ReviewData" } } } }
+  /api/review/week:
+    get:
+      summary: Review data for a past week
+      parameters:
+        - { name: start, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ReviewData" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /api/export.json:
+    get:
+      summary: All data, one array per table
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ExportData" } } } }
+  /api/export.zip:
+    get:
+      summary: All data as a ZIP of CSV files
+      responses:
+        "200": { description: OK, content: { application/zip: { schema: { type: string, format: binary } } } }
+  /api/import:
+    post:
+      summary: Import an export file; new ids, links remapped, people merged by name
+      parameters:
+        - { name: dry_run, in: query, schema: { type: string, enum: ["true"] } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ExportData" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ImportResult" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: wl_session }
+
+  parameters:
+    ID: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    CID: { name: cid, in: path, required: true, schema: { type: string, format: uuid } }
+    Provider: { name: provider, in: path, required: true, schema: { type: string, enum: [google, github] } }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+    From: { name: from, in: query, schema: { type: string, format: date } }
+    To: { name: to, in: query, schema: { type: string, format: date } }
+    Tag: { name: tag, in: query, schema: { type: string } }
+
+  responses:
+    BadRequest: { description: Validation failed, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Unauthorized: { description: Not signed in, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Forbidden: { description: Forbidden or CSRF, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    NotFound: { description: Not found, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Conflict: { description: Conflict, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  requestBodies:
+    MeUpdate: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/MeUpdate" } } } }
+    LogEntryInput: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LogEntryInput" } } } }
+    LogEntryPatch: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LogEntryPatch" } } } }
+    PersonInput: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PersonInput" } } } }
+    PersonPatch: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PersonPatch" } } } }
+    CommitmentInput: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CommitmentInput" } } } }
+    CommitmentPatch: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CommitmentPatch" } } } }
+    GoalInput: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/GoalInput" } } } }
+    GoalPatch: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/GoalPatch" } } } }
+    CheckinInput: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CheckinInput" } } } }
+    WinInput: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/WinInput" } } } }
+    WinPatch: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/WinPatch" } } } }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, examples: [validation_failed] }
+            message: { type: string }
+            fields: { type: object, additionalProperties: { type: string } }
+
+    UUID: { type: string, format: uuid }
+    Date: { type: string, format: date, examples: ["2026-12-11"] }
+    NullableDate: { type: [string, "null"], format: date }
+    DateTime: { type: string, format: date-time }
+    Clock: { type: string, pattern: "^\\d{2}:\\d{2}$", examples: ["15:00"] }
+    Tags: { type: array, maxItems: 10, items: { type: string, maxLength: 30 } }
+    Direction: { type: string, enum: [i_owe, they_owe] }
+    CommitmentStatus: { type: string, enum: [open, done, dropped] }
+    Source: { type: [string, "null"], enum: [Slack, Email, "1:1", Meeting, Code review, Other, null] }
+    GoalStatus: { type: string, enum: [active, achieved, abandoned] }
+    Theme: { type: string, enum: [system, light, dark] }
+    NextCursor: { type: [string, "null"] }
+
+    Me:
+      type: object
+      required: [id, email, displayName, avatarUrl, timeZone, weekStart, reviewDay, theme, reviewReminderEnabled, reviewReminderTime,
+        digestEnabled, digestTime, createdAt, updatedAt, identities, providers, today, emailEnabled]
+      properties:
+        id: { $ref: "#/components/schemas/UUID" }
+        email: { type: string }
+        displayName: { type: [string, "null"] }
+        avatarUrl: { type: [string, "null"] }
+        timeZone: { type: string }
+        weekStart: { type: integer, minimum: 0, maximum: 6 }
+        reviewDay: { type: integer, minimum: 0, maximum: 6 }
+        theme: { $ref: "#/components/schemas/Theme" }
+        reviewReminderEnabled: { type: boolean }
+        reviewReminderTime: { $ref: "#/components/schemas/Clock" }
+        digestEnabled: { type: boolean }
+        digestTime: { $ref: "#/components/schemas/Clock" }
+        createdAt: { $ref: "#/components/schemas/DateTime" }
+        updatedAt: { $ref: "#/components/schemas/DateTime" }
+        identities:
+          type: array
+          items:
+            type: object
+            required: [provider, email]
+            properties: { provider: { type: string, enum: [google, github] }, email: { type: string } }
+        providers: { type: array, items: { type: string, enum: [google, github] }, description: Providers configured on the server }
+        today: { $ref: "#/components/schemas/Date" }
+        emailEnabled: { type: boolean, description: SMTP is configured }
+    MeUpdate:
+      type: object
+      properties:
+        displayName: { type: [string, "null"], maxLength: 100 }
+        timeZone: { type: string }
+        weekStart: { type: integer, minimum: 0, maximum: 6 }
+        reviewDay: { type: integer, minimum: 0, maximum: 6 }
+        theme: { $ref: "#/components/schemas/Theme" }
+        reviewReminderEnabled: { type: boolean }
+        reviewReminderTime: { $ref: "#/components/schemas/Clock" }
+        digestEnabled: { type: boolean }
+        digestTime: { $ref: "#/components/schemas/Clock" }
+    Session:
+      type: object
+      required: [id, userAgent, ip, createdAt, lastSeenAt, current]
+      properties:
+        id: { type: string }
+        userAgent: { type: string }
+        ip: { type: string }
+        createdAt: { $ref: "#/components/schemas/DateTime" }
+        lastSeenAt: { $ref: "#/components/schemas/DateTime" }
+        current: { type: boolean }
+    Badges:
+      type: object
+      required: [overdueIOwe, goalsMissingCheckin, reviewDue]
+      properties:
+        overdueIOwe: { type: integer }
+        goalsMissingCheckin: { type: integer }
+        reviewDue: { type: boolean }
+    ChangeEvent:
+      type: object
+      required: [type, resource, id]
+      properties:
+        type: { type: string, const: changed }
+        resource: { type: string, enum: [log-entries, people, commitments, goals, wins, weekly-reviews, me] }
+        id: { type: string }
+    LogStats:
+      type: object
+      required: [last7Days, streak, heatmap, today]
+      properties:
+        last7Days: { type: integer }
+        streak: { type: integer }
+        today: { $ref: "#/components/schemas/Date" }
+        heatmap:
+          type: array
+          description: One cell per day from the start of the week 11 weeks ago through today
+          items:
+            type: object
+            required: [date, count]
+            properties: { date: { $ref: "#/components/schemas/Date" }, count: { type: integer } }
+
+    LogEntry:
+      type: object
+      required: [id, date, text, tags, createdAt, updatedAt, personIds, winId]
+      properties:
+        id: { $ref: "#/components/schemas/UUID" }
+        date: { $ref: "#/components/schemas/Date" }
+        text: { type: string }
+        tags: { type: array, items: { type: string } }
+        createdAt: { $ref: "#/components/schemas/DateTime" }
+        updatedAt: { $ref: "#/components/schemas/DateTime" }
+        personIds: { type: array, items: { $ref: "#/components/schemas/UUID" } }
+        winId: { type: [string, "null"], format: uuid, description: The live win made from this entry }
+    LogEntryInput:
+      type: object
+      required: [date, text]
+      properties:
+        date: { $ref: "#/components/schemas/Date" }
+        text: { type: string, minLength: 1, maxLength: 1000 }
+        tags: { $ref: "#/components/schemas/Tags" }
+        personIds: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/UUID" } }
+    LogEntryPatch:
+      type: object
+      properties:
+        date: { $ref: "#/components/schemas/Date" }
+        text: { type: string, minLength: 1, maxLength: 1000 }
+        tags: { $ref: "#/components/schemas/Tags" }
+        personIds: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/UUID" } }
+    LogEntryPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LogEntry" } }
+        nextCursor: { $ref: "#/components/schemas/NextCursor" }
+
+    Person:
+      type: object
+      required: [id, name, role, notes, archived, createdAt, updatedAt, openIOwe, openTheyOwe]
+      properties:
+        id: { $ref: "#/components/schemas/UUID" }
+        name: { type: string }
+        role: { type: [string, "null"] }
+        notes: { type: [string, "null"] }
+        archived: { type: boolean }
+        createdAt: { $ref: "#/components/schemas/DateTime" }
+        updatedAt: { $ref: "#/components/schemas/DateTime" }
+        openIOwe: { type: integer }
+        openTheyOwe: { type: integer }
+    PersonInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        role: { type: [string, "null"], maxLength: 100 }
+        notes: { type: [string, "null"], maxLength: 1000 }
+        archived: { type: boolean }
+    PersonPatch:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        role: { type: [string, "null"], maxLength: 100 }
+        notes: { type: [string, "null"], maxLength: 1000 }
+        archived: { type: boolean }
+    PersonPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Person" } }
+        nextCursor: { $ref: "#/components/schemas/NextCursor" }
+
+    Commitment:
+      type: object
+      required: [id, personId, personName, direction, text, dueDate, status, completedAt, source, notes, createdAt, updatedAt]
+      properties:
+        id: { $ref: "#/components/schemas/UUID" }
+        personId: { $ref: "#/components/schemas/UUID" }
+        personName: { type: string }
+        direction: { $ref: "#/components/schemas/Direction" }
+        text: { type: string }
+        dueDate: { $ref: "#/components/schemas/NullableDate" }
+        status: { $ref: "#/components/schemas/CommitmentStatus" }
+        completedAt: { type: [string, "null"], format: date-time }
+        source: { $ref: "#/components/schemas/Source" }
+        notes: { type: [string, "null"] }
+        createdAt: { $ref: "#/components/schemas/DateTime" }
+        updatedAt: { $ref: "#/components/schemas/DateTime" }
+    CommitmentInput:
+      type: object
+      required: [personId, text]
+      properties:
+        personId: { $ref: "#/components/schemas/UUID" }
+        direction: { $ref: "#/components/schemas/Direction" }
+        text: { type: string, minLength: 1, maxLength: 1000 }
+        dueDate: { $ref: "#/components/schemas/NullableDate" }
+        status: { $ref: "#/components/schemas/CommitmentStatus" }
+        source: { $ref: "#/components/schemas/Source" }
+        notes: { type: [string, "null"], maxLength: 1000 }
+    CommitmentPatch:
+      type: object
+      properties:
+        personId: { $ref: "#/components/schemas/UUID" }
+        direction: { $ref: "#/components/schemas/Direction" }
+        text: { type: string, minLength: 1, maxLength: 1000 }
+        dueDate: { $ref: "#/components/schemas/NullableDate" }
+        status: { $ref: "#/components/schemas/CommitmentStatus" }
+        source: { $ref: "#/components/schemas/Source" }
+        notes: { type: [string, "null"], maxLength: 1000 }
+    CommitmentPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Commitment" } }
+        nextCursor: { $ref: "#/components/schemas/NextCursor" }
+
+    Checkin:
+      type: object
+      required: [id, goalId, month, text, createdAt, updatedAt]
+      properties:
+        id: { $ref: "#/components/schemas/UUID" }
+        goalId: { $ref: "#/components/schemas/UUID" }
+        month: { type: string, pattern: "^\\d{4}-\\d{2}$" }
+        text: { type: string }
+        createdAt: { $ref: "#/components/schemas/DateTime" }
+        updatedAt: { $ref: "#/components/schemas/DateTime" }
+    CheckinInput:
+      type: object
+      properties:
+        month: { type: string, pattern: "^\\d{4}-(0[1-9]|1[0-2])$" }
+        text: { type: string, minLength: 1, maxLength: 1000 }
+    CheckinPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Checkin" } }
+        nextCursor: { $ref: "#/components/schemas/NextCursor" }
+    Goal:
+      type: object
+      required: [id, title, description, status, targetDate, sortOrder, createdAt, updatedAt, winCount, checkins]
+      properties:
+        id: { $ref: "#/components/schemas/UUID" }
+        title: { type: string }
+        description: { type: [string, "null"] }
+        status: { $ref: "#/components/schemas/GoalStatus" }
+        targetDate: { $ref: "#/components/schemas/NullableDate" }
+        sortOrder: { type: integer }
+        createdAt: { $ref: "#/components/schemas/DateTime" }
+        updatedAt: { $ref: "#/components/schemas/DateTime" }
+        winCount: { type: integer }
+        checkins: { type: array, items: { $ref: "#/components/schemas/Checkin" }, description: Newest month first }
+    GoalInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: [string, "null"], maxLength: 1000 }
+        status: { $ref: "#/components/schemas/GoalStatus" }
+        targetDate: { $ref: "#/components/schemas/NullableDate" }
+    GoalPatch:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: [string, "null"], maxLength: 1000 }
+        status: { $ref: "#/components/schemas/GoalStatus" }
+        targetDate: { $ref: "#/components/schemas/NullableDate" }
+        sortOrder: { type: integer }
+    GoalPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Goal" } }
+        nextCursor: { $ref: "#/components/schemas/NextCursor" }
+
+    Win:
+      type: object
+      required: [id, text, date, impact, goalId, logEntryId, tags, createdAt, updatedAt]
+      properties:
+        id: { $ref: "#/components/schemas/UUID" }
+        text: { type: string }
+        date: { $ref: "#/components/schemas/Date" }
+        impact: { type: [string, "null"] }
+        goalId: { type: [string, "null"], format: uuid }
+        logEntryId: { type: [string, "null"], format: uuid }
+        tags: { type: array, items: { type: string } }
+        createdAt: { $ref: "#/components/schemas/DateTime" }
+        updatedAt: { $ref: "#/components/schemas/DateTime" }
+    WinInput:
+      type: object
+      required: [text, date]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 1000 }
+        date: { $ref: "#/components/schemas/Date" }
+        impact: { type: [string, "null"], maxLength: 1000 }
+        goalId: { type: [string, "null"], format: uuid }
+        logEntryId: { type: [string, "null"], format: uuid }
+        tags: { $ref: "#/components/schemas/Tags" }
+    WinPatch:
+      type: object
+      properties:
+        text: { type: string, minLength: 1, maxLength: 1000 }
+        date: { $ref: "#/components/schemas/Date" }
+        impact: { type: [string, "null"], maxLength: 1000 }
+        goalId: { type: [string, "null"], format: uuid }
+        tags: { $ref: "#/components/schemas/Tags" }
+    WinPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Win" } }
+        nextCursor: { $ref: "#/components/schemas/NextCursor" }
+
+    WeekStats:
+      type: object
+      required: [logEntries, commitmentsCompleted, openIOwe, openTheyOwe, winsAdded, goalsCheckedIn]
+      properties:
+        logEntries: { type: integer }
+        commitmentsCompleted: { type: integer }
+        openIOwe: { type: integer }
+        openTheyOwe: { type: integer }
+        winsAdded: { type: integer }
+        goalsCheckedIn: { type: integer }
+    WeeklyReview:
+      type: object
+      required: [id, weekStart, completedAt, notes, stats, createdAt, updatedAt]
+      properties:
+        id: { $ref: "#/components/schemas/UUID" }
+        weekStart: { $ref: "#/components/schemas/Date" }
+        completedAt: { type: [string, "null"], format: date-time }
+        notes: { type: [string, "null"] }
+        stats: { oneOf: [{ $ref: "#/components/schemas/WeekStats" }, { type: "null" }] }
+        createdAt: { $ref: "#/components/schemas/DateTime" }
+        updatedAt: { $ref: "#/components/schemas/DateTime" }
+    WeeklyReviewPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WeeklyReview" } }
+        nextCursor: { $ref: "#/components/schemas/NextCursor" }
+    ReviewData:
+      type: object
+      required: [weekStart, weekEnd, today, month, iOwe, theyOwe, commitmentsCreated, logEntries, goals, stats, review,
+        previousWeekStart, previousWeekSkipped]
+      properties:
+        weekStart: { $ref: "#/components/schemas/Date" }
+        weekEnd: { $ref: "#/components/schemas/Date" }
+        today: { $ref: "#/components/schemas/Date" }
+        month: { type: string, description: Current month key YYYY-MM }
+        iOwe: { type: array, items: { $ref: "#/components/schemas/Commitment" } }
+        theyOwe: { type: array, items: { $ref: "#/components/schemas/Commitment" } }
+        commitmentsCreated: { type: array, items: { $ref: "#/components/schemas/Commitment" } }
+        logEntries: { type: array, items: { $ref: "#/components/schemas/LogEntry" } }
+        goals: { type: array, items: { $ref: "#/components/schemas/Goal" }, description: Active goals }
+        stats: { $ref: "#/components/schemas/WeekStats" }
+        review: { oneOf: [{ $ref: "#/components/schemas/WeeklyReview" }, { type: "null" }] }
+        previousWeekStart: { $ref: "#/components/schemas/Date" }
+        previousWeekSkipped: { type: boolean }
+    OneOnOne:
+      type: object
+      required: [person, today, lastOneOnOne, iOwe, theyOwe, logEntries]
+      properties:
+        person: { $ref: "#/components/schemas/Person" }
+        today: { $ref: "#/components/schemas/Date" }
+        lastOneOnOne: { $ref: "#/components/schemas/NullableDate" }
+        iOwe: { type: array, items: { $ref: "#/components/schemas/Commitment" } }
+        theyOwe: { type: array, items: { $ref: "#/components/schemas/Commitment" } }
+        logEntries: { type: array, items: { $ref: "#/components/schemas/LogEntry" } }
+
+    SearchResults:
+      type: object
+      required: [logEntries, commitments, people, goals, checkins, wins]
+      properties:
+        logEntries:
+          type: array
+          items:
+            type: object
+            required: [id, date, text]
+            properties: { id: { $ref: "#/components/schemas/UUID" }, date: { $ref: "#/components/schemas/Date" }, text: { type: string } }
+        commitments:
+          type: array
+          items:
+            type: object
+            required: [id, text, direction, status, personId, personName]
+            properties:
+              id: { $ref: "#/components/schemas/UUID" }
+              text: { type: string }
+              direction: { $ref: "#/components/schemas/Direction" }
+              status: { $ref: "#/components/schemas/CommitmentStatus" }
+              personId: { $ref: "#/components/schemas/UUID" }
+              personName: { type: string }
+        people:
+          type: array
+          items:
+            type: object
+            required: [id, name, role]
+            properties: { id: { $ref: "#/components/schemas/UUID" }, name: { type: string }, role: { type: [string, "null"] } }
+        goals:
+          type: array
+          items:
+            type: object
+            required: [id, title, status]
+            properties: { id: { $ref: "#/components/schemas/UUID" }, title: { type: string }, status: { $ref: "#/components/schemas/GoalStatus" } }
+        checkins:
+          type: array
+          items:
+            type: object
+            required: [id, goalId, month, text, goalTitle]
+            properties:
+              id: { $ref: "#/components/schemas/UUID" }
+              goalId: { $ref: "#/components/schemas/UUID" }
+              month: { type: string }
+              text: { type: string }
+              goalTitle: { type: string }
+        wins:
+          type: array
+          items:
+            type: object
+            required: [id, text, date, impact]
+            properties:
+              id: { $ref: "#/components/schemas/UUID" }
+              text: { type: string }
+              date: { $ref: "#/components/schemas/Date" }
+              impact: { type: [string, "null"] }
+
+    ExportData:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, const: 1 }
+        exportedAt: { $ref: "#/components/schemas/DateTime" }
+        people: { type: array, items: { type: object, additionalProperties: true } }
+        log_entries: { type: array, items: { type: object, additionalProperties: true } }
+        log_entry_people: { type: array, items: { type: object, additionalProperties: true } }
+        commitments: { type: array, items: { type: object, additionalProperties: true } }
+        goals: { type: array, items: { type: object, additionalProperties: true } }
+        goal_checkins: { type: array, items: { type: object, additionalProperties: true } }
+        wins: { type: array, items: { type: object, additionalProperties: true } }
+        weekly_reviews: { type: array, items: { type: object, additionalProperties: true } }
+    ImportResult:
+      type: object
+      required: [dryRun, counts]
+      properties:
+        dryRun: { type: boolean }
+        counts:
+          type: object
+          required: [people, peopleMerged, log_entries, log_entry_people, commitments, goals, goal_checkins, wins, weekly_reviews]
+          properties:
+            people: { type: integer }
+            peopleMerged: { type: integer }
+            log_entries: { type: integer }
+            log_entry_people: { type: integer }
+            commitments: { type: integer }
+            goals: { type: integer }
+            goal_checkins: { type: integer }
+            wins: { type: integer }
+            weekly_reviews: { type: integer }

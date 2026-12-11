@@ -1,0 +1,21 @@
+{$API_DOMAIN} {
+	# Compress everything except the event stream, which must flush as it goes.
+	@compressible not path /api/events
+	encode @compressible zstd gzip {
+		match {
+			header Content-Type application/json*
+			header Content-Type application/yaml*
+			header Content-Type text/*
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	reverse_proxy api:8080 {
+		# SSE: send each event straight away.
+		flush_interval -1
+	}
+}

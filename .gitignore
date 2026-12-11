@@ -1,0 +1,10 @@
+node_modules
+.nuxt
+.output
+.env
+*.log
+frontend/test-results
+frontend/playwright-report
+backend/tmp
+backend/bin
+deploy/backups

@@ -1,0 +1,50 @@
+{
+  "name": "work-ledger-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "nuxi dev --port 3000",
+    "generate": "nuxi generate && node scripts/csp.mjs && node scripts/size.mjs",
+    "build": "nuxi generate && node scripts/csp.mjs && node scripts/size.mjs",
+    "preview": "npx serve .output/public -s -l 3000",
+    "postinstall": "nuxi prepare",
+    "typecheck": "nuxi typecheck",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "api-types": "openapi-typescript ../backend/openapi.yaml -o types/api.d.ts"
+  },
+  "dependencies": {
+    "@fontsource/geist": "^5.3.1",
+    "date-fns": "^4.4.0",
+    "date-fns-tz": "^3.2.0",
+    "nuxt": "~3.21.11",
+    "pinia": "^3.0.4",
+    "reka-ui": "^2.12.0",
+    "vue": "^3.5.0",
+    "vue-router": "^4.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@nuxt/eslint": "^1.17.0",
+    "@nuxtjs/tailwindcss": "^6.14.0",
+    "@playwright/test": "^1.66.0",
+    "@vue/test-utils": "^2.6.0",
+    "eslint": "^9.39.5",
+    "happy-dom": "^21.0.4",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "vue-tsc": "^3.4.1"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "@parcel/watcher",
+      "vue-demi"
+    ]
+  },
+  "packageManager": "pnpm@10.32.1"
+}

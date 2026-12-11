@@ -1,0 +1,46 @@
+# Full stack for Playwright: Postgres + the API image with APP_ENV=test,
+# which turns on POST /auth/test-login. Never use this file in production.
+#   docker compose -f deploy/docker-compose.e2e.yml up -d --build --wait
+name: work-ledger-e2e
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ledger
+      POSTGRES_DB: ledger
+    tmpfs: /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledger"]
+      interval: 2s
+      retries: 30
+
+  api:
+    build: ../backend
+    environment:
+      APP_ENV: test
+      DATABASE_URL: postgres://ledger:ledger@db:5432/ledger?sslmode=disable
+      FRONTEND_URL: http://localhost:3000
+      API_URL: http://localhost:8080
+      SESSION_SECRET: e2e-secret-e2e-secret-e2e-secret-e2e-secret
+      SMTP_HOST: mail
+      SMTP_PORT: "1025"
+      SMTP_FROM: ledger@example.com
+      ALLOWED_EMAILS: e2e1@example.com,e2e2@example.com,e2e3@example.com,e2e4@example.com,e2e5@example.com,e2e6@example.com,e2e7@example.com,e2e8@example.com,e2e9@example.com,e2e10@example.com,e2e11@example.com,e2e12@example.com,e2e13@example.com,e2e14@example.com,e2e15@example.com,e2e16@example.com,e2e17@example.com,e2e18@example.com,e2e19@example.com,e2e20@example.com
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "/api", "healthcheck"]
+      interval: 2s
+      retries: 30
+
+  # Catches the API's mail; its web API on :8025 lets tests read it.
+  mail:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8025:8025"
