@@ -9,15 +9,15 @@ A personal work tracker for one person: what you did, what you owe people, what 
 - Goals with monthly check-ins, a stale-goal warning and drag or keyboard reordering
 - Review evidence (wins) linked to goals and log entries, copy as text, Markdown export
 - Weekly review in 6 steps, with history
-- Global search, keyboard shortcuts (press `?`), undo on delete
+- Global search, command palette (`Ctrl K`), keyboard shortcuts (press `?`), undo on delete
 - Live sync across devices over server-sent events
 - Reminder emails: weekly review and daily digest
 - Export as JSON or CSV, import from JSON, delete account
-- Google and GitHub sign-in, limited to an email allowlist
+- Google sign-in, limited to an email allowlist
 
 ## Stack
 
-- Frontend: Nuxt 3 SPA, Tailwind, reka-ui, Pinia, Zod. Hosted on Cloudflare Pages.
+- Frontend: Nuxt 4 SPA, Tailwind, reka-ui, Pinia, Zod. Hosted on Cloudflare Pages.
 - Backend: Go `net/http`, pgx + sqlc, goose migrations, Postgres 16. Runs in Docker behind Caddy.
 
 ## Installation
@@ -48,7 +48,7 @@ Requirements: Go 1.27, Node 24, pnpm 10, Docker.
 
 ## Usage
 
-Open `http://localhost:3000` and sign in with Google or GitHub.
+Open `http://localhost:3000` and sign in with Google.
 
 To skip OAuth locally, set `APP_ENV=test` in `backend/.env`. This turns on `POST /auth/test-login` with `{"email": "..."}`. Never use it in production.
 
@@ -60,17 +60,13 @@ Every variable is explained in its `.env.example`:
 - `frontend/.env.example`: `NUXT_PUBLIC_API_BASE`, the API URL
 - `deploy/.env.example`: production settings for the server
 
-### OAuth apps
+### Google OAuth
 
-Create one app per provider, for development and for production.
-
-- Google: [Cloud Console](https://console.cloud.google.com/apis/credentials), OAuth client ID, type "Web application"
-  - Redirect URI: `http://localhost:8080/auth/google/callback` (dev), `https://api.example.com/auth/google/callback` (prod)
-- GitHub: [Developer settings](https://github.com/settings/developers), OAuth App
-  - Callback URL: `http://localhost:8080/auth/github/callback` (dev), `https://api.example.com/auth/github/callback` (prod)
-  - The app reads the primary verified email, so the `user:email` scope is requested.
-
-Put the IDs and secrets in `GOOGLE_*` and `GITHUB_*`. Leave a pair empty to hide that provider.
+1. In [Cloud Console](https://console.cloud.google.com/apis/credentials), create an OAuth client ID, type "Web application".
+2. Add the redirect URIs:
+   - Dev: `http://localhost:8080/auth/google/callback`
+   - Prod: `https://api.example.com/auth/google/callback`
+3. Put the ID and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
 ## Testing
 

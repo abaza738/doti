@@ -1,14 +1,14 @@
 // Every value points at a token in assets/css/main.css.
 export default {
   darkMode: 'class',
-  content: ['./components/**/*.vue', './layouts/**/*.vue', './pages/**/*.vue', './app.vue', './composables/**/*.ts', './utils/**/*.ts'],
+  content: ['./app/{components,layouts,pages,composables,utils}/**/*.{vue,ts}', './app/app.vue'],
   theme: {
-    // The only four type sizes in the product.
+    // The only four type sizes in the product; values live in main.css tokens.
     fontSize: {
-      meta: ['13px', { lineHeight: '18px' }],
-      body: ['16px', { lineHeight: '24px' }],
-      section: ['20px', { lineHeight: '28px' }],
-      title: ['36px', { lineHeight: '44px', letterSpacing: '-0.01em' }],
+      meta: ['var(--fs-meta)', { lineHeight: 'var(--lh-meta)' }],
+      body: ['var(--fs-body)', { lineHeight: 'var(--lh-body)' }],
+      section: ['var(--fs-section)', { lineHeight: 'var(--lh-section)' }],
+      title: ['var(--fs-title)', { lineHeight: 'var(--lh-title)', letterSpacing: '-0.01em' }],
     },
     fontFamily: {
       sans: ['Geist', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
