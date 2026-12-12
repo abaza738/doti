@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from 'vitest'
-import { betterOffset, countUp, atOnOrAfter, clockTime, elapsedSince, formatDuration, formatTimer, offsetFrom } from '~/utils/time'
+import { betterOffset, countUp, atOnOrAfter, clockTime, elapsedSince, formatDuration, formatRunning, formatTimer, offsetFrom } from '~/utils/time'
 
 describe('time', () => {
   it('formats durations', () => {
@@ -14,6 +14,9 @@ describe('time', () => {
     expect(formatTimer(0)).toBe('0:00')
     expect(formatTimer(65)).toBe('1:05')
     expect(formatTimer(3725)).toBe('1:02:05')
+    expect(formatRunning(5)).toBe('0m 05s')
+    expect(formatRunning(2564)).toBe('42m 44s')
+    expect(formatRunning(3725)).toBe('1h 02m 05s')
   })
 
   it('counts from timestamps, not ticks, and corrects the device clock', () => {

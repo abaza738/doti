@@ -10,9 +10,9 @@ const post = async (context: BrowserContext, path: string, data: unknown) => {
   return r.status() === 204 ? null : r.json()
 }
 const now = async (context: BrowserContext) => (await context.request.get(`${API}/api/now`)).json()
-// Focus shows seconds; Now shows minutes, with the exact time on hover.
+// Focus shows "1h 02m 05s"; Now shows minutes, with the exact time on hover as "1:02:05".
 const seconds = async (page: Page) =>
-  (await page.getByRole('timer').getAttribute('title') ?? await page.getByRole('timer').innerText()).split(':').reduce((n, p) => n * 60 + Number(p), 0)
+  (await page.getByRole('timer').getAttribute('title') ?? await page.getByRole('timer').innerText()).match(/\d+/g)!.reduce((n, p) => n * 60 + Number(p), 0)
 const row = (page: Page, text: string) => page.locator('[data-row]', { hasText: text })
 
 test('the timer keeps its time going in and out of Focus', async ({ page, context }, info) => {
@@ -285,7 +285,7 @@ test('a long stretch away from the page does not change the time', async ({ page
   await expect(page.getByRole('timer')).toHaveText(/^5\dm$/)
   await page.getByRole('button', { name: /^Focus/ }).click()
   await expect(page).toHaveURL(/\/focus$/)
-  await expect(page.getByRole('timer')).toHaveText(/^5\d:\d\d$/)
+  await expect(page.getByRole('timer')).toHaveText(/^5\dm \d\ds$/)
 })
 
 test('signing out without a connection says so and stays signed in', async ({ page, context }, info) => {

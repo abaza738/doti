@@ -1,4 +1,4 @@
-import type { NowData } from '~/types'
+import type { Entry, NowData } from '~/types'
 import { betterOffset, countUp, elapsedSince, offsetFrom } from '~/utils/time'
 
 /** A session running this long asks "Still on it?". */
@@ -12,6 +12,7 @@ const confirmed = ref(0) // bumps when a long run is confirmed, so longRun recom
 let tick: ReturnType<typeof setInterval> | undefined
 let users = 0
 
+const doneAt = (t: Entry) => Date.parse(t.completedAt ?? t.createdAt) // no finish time: written down as already done
 const longRunKey = (taskId: string, since: string) => `longrun:${taskId}:${since}`
 
 /** Now, on the server's clock. */
@@ -40,7 +41,8 @@ export function useNow() {
   /** Time on the running task today. */
   const activeSeconds = computed(() => (active.value ? live(active.value.todaySeconds, active.value.runningSince ?? state.data!.serverNow) : 0))
   const clockedSeconds = computed(() => (!state.data ? 0 : state.data.clock ? live(state.data.clockedSeconds, state.data.clock.since) : state.data.clockedSeconds))
-  const next = computed(() => state.data?.queue[0] ?? null)
+  /** Finished today, in the order they were finished. */
+  const done = computed(() => [...(state.data?.doneToday ?? [])].sort((a, b) => doneAt(a) - doneAt(b)))
   const longRun = computed(() => {
     void confirmed.value
     const a = active.value
@@ -54,5 +56,5 @@ export function useNow() {
     confirmed.value++
   }
 
-  return { state, now, offset, active, sessionSeconds, activeSeconds, clockedSeconds, next, longRun, confirmLongRun }
+  return { state, now, offset, active, sessionSeconds, activeSeconds, clockedSeconds, done, longRun, confirmLongRun }
 }

@@ -22,6 +22,14 @@ export function formatTimer(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`
 }
 
+/** "42m 44s", "1h 02m 05s": time spent with its units, so it is not read as a time of day. */
+export function formatRunning(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  return `${h > 0 ? `${h}h ${pad(m)}` : m}m ${pad(s % 60)}s`
+}
+
 /** Server clock minus device clock, in ms. */
 export function offsetFrom(serverNowIso: string, receivedAtMs: number): number {
   return Date.parse(serverNowIso) - receivedAtMs

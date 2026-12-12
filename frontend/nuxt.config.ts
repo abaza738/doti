@@ -8,6 +8,8 @@ export default defineNuxtConfig({
     '@fontsource/funnel-sans/400.css',
     '@fontsource/funnel-sans/500.css',
     '@fontsource/funnel-sans/600.css',
+    '@fontsource/funnel-display/400.css',
+    '@fontsource/funnel-display/500.css',
     '@fontsource/funnel-display/600.css',
     '~/assets/css/main.css',
   ],

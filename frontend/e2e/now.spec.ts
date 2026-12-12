@@ -127,6 +127,26 @@ test('Enter on a focused Focus button runs that button, not the shortcut', async
   expect(now.doneToday).toHaveLength(0)
 })
 
+test('Focus keeps a paused task in hand, and Space works after a click', async ({ page, context }, info) => {
+  await freshUser(context, userFor(46, info.project.name))
+  for (const [text, status] of [['First in line', 'open'], ['In hand', 'active']])
+    expect((await context.request.post(`${API}/api/entries`, { headers, data: { text, status } })).status()).toBe(201)
+  await page.goto('/focus')
+  const title = page.getByRole('heading', { level: 2 })
+  await expect(page.getByRole('timer')).toHaveText(/^0m 0[1-9]s$/)
+  await page.getByRole('button', { name: /^Pause/ }).click()
+  await expect(page.getByRole('button', { name: /^Start/ })).toBeVisible()
+  await expect(title).toHaveText('In hand') // though another is first in the queue
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('timer')).toBeVisible()
+  await expect(title).toHaveText('In hand')
+  await page.getByRole('button', { name: /^Next/ }).click()
+  await expect(title).toHaveText('First in line')
+  await page.keyboard.press('Space') // pauses; does not press Next again
+  await expect(page.getByRole('button', { name: /^Start/ })).toBeVisible()
+  await expect(title).toHaveText('First in line')
+})
+
 test('a log entry and a task are the same thing', async ({ page, context }, info) => {
   await freshUser(context, userFor(44, info.project.name))
   const sam = await (await context.request.post(`${API}/api/people`, { headers, data: { name: 'Sam Rivera' } })).json()

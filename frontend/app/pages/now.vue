@@ -7,7 +7,7 @@ useHead({ title: 'Now' })
 const data = useData()
 const me = useMe()
 const actions = useActions()
-const { state, active } = useNow()
+const { state, active, done } = useNow()
 const parkedList = data.list<Entry>('entries', { status: 'parked' })
 useHighlight(() => state.status === 'ready' && parkedList.status === 'ready')
 
@@ -29,8 +29,6 @@ const tray = computed(() => [
 // A long list of finished tasks folds, so the running one stays in view.
 const KEEP = 3
 const unfolded = ref(false)
-const doneAt = (t: Entry) => Date.parse(t.completedAt ?? t.createdAt) // no finish time: written down as already done
-const done = computed(() => [...(state.data?.doneToday ?? [])].sort((a, b) => doneAt(a) - doneAt(b)))
 const folded = computed(() => (unfolded.value || done.value.length <= KEEP + 1 ? [] : done.value.slice(0, -KEEP)))
 const shown = computed(() => done.value.slice(folded.value.length))
 const foldedSeconds = computed(() => folded.value.reduce((n, t) => n + t.todaySeconds, 0))

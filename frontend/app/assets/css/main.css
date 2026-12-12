@@ -86,13 +86,26 @@
   --t-flap: 380ms;  /* a clock flap falling */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* Focus page: the timer leads; after a long idle the page dims and drifts
-     a few px each minute so a screen left on does not burn in. */
-  --fs-focus-timer: clamp(72px, 16vw, 168px);
-  --fs-focus-title: clamp(24px, 4vw, 40px);
+  /* Focus page: near black in both themes, text a step down from white, orange
+     only on the running bead. After a long idle the page dims and drifts a few
+     px each minute so a screen left on does not burn in. */
+  --focus-ground: #0f1011;
+  --focus-ink: #dfe1e4;
+  --focus-timer: #a9adb4;
+  --focus-quiet: #868b93;   /* 5.6:1 on --focus-ground */
+  --focus-line: #26292d;
+  --focus-bead: #565b63;
+  --focus-figure: #17191b;  /* the large time behind the tasks */
+  --fs-focus: 40px;         /* the task and its time */
+  --fs-focus-long: 28px;    /* a long title */
+  --fs-focus-side: 18px;    /* everything else */
   --focus-dim: 0.4;
   --focus-drift: 8px;
   --t-focus-dim: 2s;
+  --t-focus-bar: 240ms;     /* the controls coming and going */
+  --t-focus-pull: 480ms;    /* the thread moving up when a task is finished */
+  --t-focus-sink: 420ms;    /* the large figure leaving; the new one takes --t-focus-rise */
+  --t-focus-rise: 700ms;
 
   /* Floating surfaces (menus, dialogs) carry the only shadow. */
   --shadow-float: 0 8px 24px rgb(17 17 17 / 0.12), 0 0 0 1px var(--line);
