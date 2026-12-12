@@ -79,6 +79,20 @@ test('the clock says whether you are in or out', async ({ page, context }, info)
   await expect(clock.getByRole('button', { name: 'Clock in' })).toBeVisible()
 })
 
+test('the clock shows the time worked today, not the time of day', async ({ page, context }, info) => {
+  await freshUser(context, userFor(47, info.project.name))
+  await page.clock.install()
+  await page.goto('/now')
+  const clock = page.getByRole('region', { name: 'Time clock' })
+  await expect(clock.getByRole('img', { name: '0m today' })).toBeVisible()
+  await clock.getByRole('button', { name: 'Clock in' }).click()
+  await expect(clock).toContainText(/since \d\d:\d\d/)
+  await page.waitForLoadState('networkidle')
+  await page.route('**/api/now', r => r.abort()) // the server's day has not moved on with the page's
+  await page.clock.fastForward('01:05:00')
+  await expect(clock.getByRole('img', { name: '1h 05m today' })).toBeVisible()
+})
+
 test('drag between today and the parked tray', async ({ page, context }, info) => {
   await freshUser(context, userFor(42, info.project.name))
   for (const data of [{ text: 'Alpha', status: 'open' }, { text: 'Beta', status: 'open' }, { text: 'Old task', date: utcDay(-1), status: 'open' }])
