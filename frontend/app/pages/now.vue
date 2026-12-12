@@ -129,7 +129,7 @@ function edit(t: Entry) {
             <TaskRow v-for="t in shown" :key="t.id" :task="t" kind="done" :open="openId === t.id" @toggle="toggle(t)" @edit="edit(t)" />
           </ol>
 
-          <div class="pb-3.5" :class="{ 'pt-3.5': done.length }">
+          <div class="in-hand">
             <NowTask v-if="active" :key="active.id" :task="active" @edit="edit(active)" />
             <form v-else class="chrome slab is-idle flex items-center gap-3" @submit.prevent="ask">
               <input v-model="asked" class="ask font-display font-semibold" aria-label="What are you working on?" placeholder="What are you working on?" maxlength="1000" autocomplete="off">
@@ -175,14 +175,22 @@ function edit(t: Entry) {
 </template>
 
 <style scoped>
-/* the day and the clock beside it, centered as a pair; on narrow screens the clock is above */
+/* The day and the clock beside it, centered as a pair; on narrow screens the clock
+   is above. The running task is anchored: finished tasks stack up from it and the
+   queue runs down, so it stays put as either grows, until the finished ones fill
+   the space above. The clock lines up with it. */
 .now-grid { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; padding: 8px 0 32px; }
 @media (min-width: 1000px) {
-  .now-grid { grid-template-columns: minmax(0, 620px) 212px; column-gap: 56px; justify-content: center; }
-  .now-day { grid-area: 1 / 1; }
-  .now-clock { grid-area: 1 / 2; align-self: start; position: sticky; top: 24px; }
+  .now-grid { grid-template-columns: minmax(0, 620px) 212px; column-gap: 56px; row-gap: 0; justify-content: center; grid-template-rows: minmax(var(--now-above), max-content) auto 1fr; }
+  .now-day { grid-area: 1 / 1 / 4; display: grid; grid-template-rows: subgrid; }
+  .now-day > .is-past { grid-row: 1; align-self: end; }
+  .now-day > .in-hand { grid-row: 2; }
+  .now-day > .is-ahead { grid-row: 3; align-self: start; }
+  .now-clock { grid-area: 2 / 2 / 4; align-self: start; position: sticky; top: 24px; }
 }
 
+.in-hand { padding-bottom: 14px; }
+.is-past { padding-bottom: 14px; }
 .line { position: relative; }
 .line::before { content: ''; position: absolute; left: 13px; top: 0; bottom: 0; width: 2px; background: var(--wash); }
 .is-past::before { top: 20px; }

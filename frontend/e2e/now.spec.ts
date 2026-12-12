@@ -79,6 +79,30 @@ test('the clock says whether you are in or out', async ({ page, context }, info)
   await expect(clock.getByRole('button', { name: 'Clock in' })).toBeVisible()
 })
 
+test('the running task stays put as the day fills, level with the clock', async ({ page, context }, info) => {
+  await freshUser(context, userFor(48, info.project.name))
+  const add = async (text: string, status: string) => {
+    const r = await context.request.post(`${API}/api/entries`, { headers, data: { text, status } })
+    expect(r.status()).toBe(201)
+    return (await r.json()).id as string
+  }
+  await page.goto('/now')
+  const top = async (l: Locator) => Math.round((await l.boundingBox())!.y)
+  const idle = await top(page.locator('.slab'))
+  await add('In hand', 'active')
+  const running = page.locator('.slab', { hasText: 'In hand' })
+  await expect(running).toBeVisible()
+  expect(await top(running)).toBe(idle)
+  for (let i = 1; i <= 20; i++) await add(`Later ${i}`, 'open')
+  await expect(page.getByRole('list', { name: 'Today', exact: true })).toContainText('Later 20')
+  expect(await top(running)).toBe(idle)
+  const done = await add('Earlier', 'open')
+  expect((await context.request.post(`${API}/api/entries/${done}/transition`, { headers, data: { to: 'done' } })).status()).toBe(200)
+  await expect(page.getByRole('list', { name: 'Done today' })).toContainText('Earlier')
+  expect(await top(running)).toBe(idle)
+  expect(await top(page.getByRole('region', { name: 'Time clock' }))).toBe(idle)
+})
+
 test('the clock shows the time worked today, not the time of day', async ({ page, context }, info) => {
   await freshUser(context, userFor(47, info.project.name))
   await page.clock.install()

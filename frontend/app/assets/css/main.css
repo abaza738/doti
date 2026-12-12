@@ -86,6 +86,8 @@
   --t-flap: 380ms;  /* a clock flap falling */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
+  --now-above: 26dvh;       /* room above the running task on the Now page */
+
   /* Focus page: near black in both themes, text a step down from white, orange
      only on the running bead. After a long idle the page dims and drifts a few
      px each minute so a screen left on does not burn in. */
