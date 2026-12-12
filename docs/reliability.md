@@ -66,7 +66,7 @@ Version 1.6.1, 2026-12-12.
 
 - Importing the same file twice adds everything twice.
 - Undo for "Marked done" appears only once the server has answered.
-- Times in the task dialog use the device's time zone, not the one in Settings.
+- Times in the edit window use the device's time zone, not the one in Settings.
 - The development containers do not start again after a reboot.
 - Not tested: Safari, the production server, real Google sign-in, Go's race detector.
 

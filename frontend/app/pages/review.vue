@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Commitment, Goal, LogEntry, Person, ReviewData, WeeklyReview } from '~/types'
+import type { Commitment, Goal, Entry, Person, ReviewData, WeeklyReview } from '~/types'
 import { formatDateTime, weekLabel, monthKey } from '~/utils/dates'
 import { nudgeText } from '~/utils/copy'
 
@@ -13,7 +13,7 @@ const week = computed(() => (typeof route.query.week === 'string' ? route.query.
 const step = computed(() => Math.min(6, Math.max(1, Number(route.query.step) || 1)))
 const go = (n: number) => router.push({ query: { ...route.query, step: String(n) } })
 
-const deps = ['commitments', 'log-entries', 'wins', 'goals', 'weekly-reviews'] as const
+const deps = ['commitments', 'entries', 'wins', 'goals', 'weekly-reviews'] as const
 const review = computed(() => week.value
   ? data.query<ReviewData>('/api/review/week', { start: week.value }, [...deps])
   : data.query<ReviewData>('/api/review/current', {}, [...deps]))
@@ -25,7 +25,7 @@ const goals = data.list<Goal>('goals')
 const activeGoals = computed(() => goals.items.filter(g => g.status === 'active'))
 const iOwe = data.list<Commitment>('commitments', { status: 'open', direction: 'i_owe' })
 const theyOwe = data.list<Commitment>('commitments', { status: 'open', direction: 'they_owe' })
-const entries = computed(() => r.value ? data.list<LogEntry>('log-entries', { from: r.value.weekStart, to: r.value.weekEnd }) : null)
+const entries = computed(() => r.value ? data.list<Entry>('entries', { status: 'done', from: r.value.weekStart, to: r.value.weekEnd }) : null)
 const created = computed(() => r.value
   ? data.list<Commitment>('commitments', { status: 'all', createdFrom: r.value.weekStart, createdTo: r.value.weekEnd })
   : null)

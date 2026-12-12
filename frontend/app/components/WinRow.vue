@@ -69,7 +69,7 @@ const onKey = rowKeys({ e: ready(edit), Enter: ready(edit), x: ready(remove) })
         <p v-if="win.impact" class="text-muted break-words">{{ win.impact }}</p>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 meta">
           <span>{{ formatDay(win.date, me.today) }}</span>
-          <NuxtLink v-if="win.logEntryId" :to="`/log?highlight=${win.logEntryId}`" class="text-ink hover:underline">From log</NuxtLink>
+          <NuxtLink v-if="win.entryId" :to="`/log?highlight=${win.entryId}`" class="text-ink hover:underline">From log</NuxtLink>
           <span v-for="t in win.tags" :key="t" class="chip">#{{ t }}</span>
         </div>
       </div>

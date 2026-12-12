@@ -7,7 +7,7 @@ const route = useRoute()
 const me = useMe()
 const q = computed(() => String(route.query.q ?? ''))
 const results = computed(() => useData().query<SearchResults>('/api/search', { q: q.value, all: '1' },
-  ['log-entries', 'commitments', 'people', 'goals', 'wins']))
+  ['entries', 'commitments', 'people', 'goals', 'wins']))
 const groups = computed(() => results.value.data ? searchGroups(results.value.data, d => formatDay(d, me.today)) : [])
 </script>
 

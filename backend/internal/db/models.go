@@ -47,6 +47,31 @@ type Commitment struct {
 	DeletedAt   *time.Time  `json:"-"`
 }
 
+type Entry struct {
+	ID           uuid.UUID   `json:"id"`
+	UserID       uuid.UUID   `json:"-"`
+	Date         dates.Date  `json:"date"`
+	Text         string      `json:"text"`
+	Notes        *string     `json:"notes"`
+	Tags         []string    `json:"tags"`
+	GoalID       *uuid.UUID  `json:"goalId"`
+	CommitmentID *uuid.UUID  `json:"commitmentId"`
+	EstimateMin  *int32      `json:"estimateMin"`
+	Status       string      `json:"status"`
+	ParkUntil    *dates.Date `json:"parkUntil"`
+	SortOrder    int32       `json:"sortOrder"`
+	CompletedAt  *time.Time  `json:"completedAt"`
+	Search       interface{} `json:"-"`
+	CreatedAt    time.Time   `json:"createdAt"`
+	UpdatedAt    time.Time   `json:"updatedAt"`
+	DeletedAt    *time.Time  `json:"-"`
+}
+
+type EntryPerson struct {
+	EntryID  uuid.UUID `json:"entryId"`
+	PersonID uuid.UUID `json:"personId"`
+}
+
 type Goal struct {
 	ID          uuid.UUID   `json:"id"`
 	UserID      uuid.UUID   `json:"-"`
@@ -71,23 +96,6 @@ type GoalCheckin struct {
 	CreatedAt time.Time   `json:"createdAt"`
 	UpdatedAt time.Time   `json:"updatedAt"`
 	DeletedAt *time.Time  `json:"-"`
-}
-
-type LogEntry struct {
-	ID        uuid.UUID   `json:"id"`
-	UserID    uuid.UUID   `json:"-"`
-	Date      dates.Date  `json:"date"`
-	Text      string      `json:"text"`
-	Tags      []string    `json:"tags"`
-	Search    interface{} `json:"-"`
-	CreatedAt time.Time   `json:"createdAt"`
-	UpdatedAt time.Time   `json:"updatedAt"`
-	DeletedAt *time.Time  `json:"-"`
-}
-
-type LogEntryPerson struct {
-	LogEntryID uuid.UUID `json:"logEntryId"`
-	PersonID   uuid.UUID `json:"personId"`
 }
 
 type Person struct {
@@ -118,37 +126,6 @@ type Session struct {
 	ExpiresAt  time.Time `json:"expiresAt"`
 	UserAgent  string    `json:"userAgent"`
 	Ip         string    `json:"ip"`
-}
-
-type Task struct {
-	ID           uuid.UUID   `json:"id"`
-	UserID       uuid.UUID   `json:"-"`
-	Title        string      `json:"title"`
-	Notes        *string     `json:"notes"`
-	Tags         []string    `json:"tags"`
-	GoalID       *uuid.UUID  `json:"goalId"`
-	CommitmentID *uuid.UUID  `json:"commitmentId"`
-	LogEntryID   *uuid.UUID  `json:"logEntryId"`
-	EstimateMin  *int32      `json:"estimateMin"`
-	Status       string      `json:"status"`
-	PlannedFor   dates.Date  `json:"plannedFor"`
-	ParkUntil    *dates.Date `json:"parkUntil"`
-	SortOrder    int32       `json:"sortOrder"`
-	CompletedAt  *time.Time  `json:"completedAt"`
-	CreatedAt    time.Time   `json:"createdAt"`
-	UpdatedAt    time.Time   `json:"updatedAt"`
-	DeletedAt    *time.Time  `json:"-"`
-}
-
-type TaskSession struct {
-	ID        uuid.UUID  `json:"id"`
-	UserID    uuid.UUID  `json:"-"`
-	TaskID    uuid.UUID  `json:"taskId"`
-	StartedAt time.Time  `json:"startedAt"`
-	EndedAt   *time.Time `json:"endedAt"`
-	CreatedAt time.Time  `json:"createdAt"`
-	UpdatedAt time.Time  `json:"updatedAt"`
-	DeletedAt *time.Time `json:"-"`
 }
 
 type User struct {
@@ -182,16 +159,27 @@ type WeeklyReview struct {
 }
 
 type Win struct {
-	ID         uuid.UUID   `json:"id"`
-	UserID     uuid.UUID   `json:"-"`
-	Text       string      `json:"text"`
-	Date       dates.Date  `json:"date"`
-	Impact     *string     `json:"impact"`
-	GoalID     *uuid.UUID  `json:"goalId"`
-	LogEntryID *uuid.UUID  `json:"logEntryId"`
-	Tags       []string    `json:"tags"`
-	Search     interface{} `json:"-"`
-	CreatedAt  time.Time   `json:"createdAt"`
-	UpdatedAt  time.Time   `json:"updatedAt"`
-	DeletedAt  *time.Time  `json:"-"`
+	ID        uuid.UUID   `json:"id"`
+	UserID    uuid.UUID   `json:"-"`
+	Text      string      `json:"text"`
+	Date      dates.Date  `json:"date"`
+	Impact    *string     `json:"impact"`
+	GoalID    *uuid.UUID  `json:"goalId"`
+	EntryID   *uuid.UUID  `json:"entryId"`
+	Tags      []string    `json:"tags"`
+	Search    interface{} `json:"-"`
+	CreatedAt time.Time   `json:"createdAt"`
+	UpdatedAt time.Time   `json:"updatedAt"`
+	DeletedAt *time.Time  `json:"-"`
+}
+
+type WorkSession struct {
+	ID        uuid.UUID  `json:"id"`
+	UserID    uuid.UUID  `json:"-"`
+	EntryID   uuid.UUID  `json:"entryId"`
+	StartedAt time.Time  `json:"startedAt"`
+	EndedAt   *time.Time `json:"endedAt"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+	DeletedAt *time.Time `json:"-"`
 }

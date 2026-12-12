@@ -99,7 +99,7 @@ async function runImport() {
   importing.value = true
   try {
     const r = await api.post<ImportResult>('/api/import', importFile.value)
-    toasts.info(`Imported ${r.counts.log_entries} log entries, ${r.counts.commitments} commitments and ${r.counts.wins} wins.`)
+    toasts.info(`Imported ${r.counts.entries} entries, ${r.counts.commitments} commitments and ${r.counts.wins} wins.`)
     preview.value = null
     if (fileInput.value) fileInput.value.value = ''
     useData().refetchAll()
@@ -110,9 +110,9 @@ async function runImport() {
   }
 }
 const previewRows = computed(() => preview.value ? [
-  ['People', preview.value.people], ['People merged by name', preview.value.peopleMerged], ['Log entries', preview.value.log_entries],
+  ['People', preview.value.people], ['People merged by name', preview.value.peopleMerged], ['Entries', preview.value.entries],
   ['Commitments', preview.value.commitments], ['Goals', preview.value.goals], ['Check-ins', preview.value.goal_checkins],
-  ['Wins', preview.value.wins], ['Weekly reviews', preview.value.weekly_reviews], ['Tasks', preview.value.tasks],
+  ['Wins', preview.value.wins], ['Weekly reviews', preview.value.weekly_reviews],
 ] as const : [])
 
 const deleteOpen = ref(false)

@@ -15,11 +15,14 @@ export const tagsSchema = z
   .transform(tags => [...new Map(tags.filter(Boolean).map(t => [t.toLowerCase(), t])).values()])
   .refine(tags => tags.length <= 10, 'Use 10 tags or fewer')
 
-export const logEntrySchema = z.object({
+export const entrySchema = z.object({
   date: day,
   text: text(1000),
   tags: tagsSchema.default([]),
   personIds: z.array(uuid).max(20, 'Use 20 people or fewer').default([]),
+  notes: optionalText(5000),
+  goalId: uuid.nullable().optional(),
+  estimateMin: z.number().int('Use 1 to 1440').min(1, 'Use 1 to 1440').max(1440, 'Use 1 to 1440').nullable().optional(),
 })
 
 export const personSchema = z.object({

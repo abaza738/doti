@@ -154,7 +154,7 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SearchResults" } } } }
   /api/tags:
     get:
-      summary: Tags used on log entries and wins
+      summary: Tags used on entries and wins
       responses:
         "200":
           description: OK
@@ -165,9 +165,9 @@ paths:
                 required: [items]
                 properties: { items: { type: array, items: { type: string } } }
 
-  /api/log-entries:
+  /api/entries:
     get:
-      summary: List log entries, newest first
+      summary: List entries, newest first. The log is status=done; the rest are tasks.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
@@ -175,36 +175,95 @@ paths:
         - $ref: "#/components/parameters/To"
         - $ref: "#/components/parameters/Tag"
         - { name: person, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/EntryStatus" } }
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LogEntryPage" } } } }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EntryPage" } } } }
     post:
-      summary: Create a log entry
-      requestBody: { $ref: "#/components/requestBodies/LogEntryInput" }
+      summary: Add an entry, done and for today unless it says otherwise. status=active starts it at once.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EntryInput" } } } }
       responses:
-        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/LogEntry" } } } }
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Entry" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
-  /api/log-entries/{id}:
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/entries/reorder:
+    post:
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [ids], properties: { ids: { type: array, items: { $ref: "#/components/schemas/UUID" } } } } } }
+      responses: { "204": { description: Reordered }, "400": { $ref: "#/components/responses/BadRequest" } }
+  /api/entries/{id}:
     parameters: [{ $ref: "#/components/parameters/ID" }]
     get:
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LogEntry" } } } }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Entry" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
     patch:
-      requestBody: { $ref: "#/components/requestBodies/LogEntryPatch" }
+      summary: Edit fields. The status changes only through /transition.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EntryPatch" } } } }
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LogEntry" } } } }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Entry" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
     delete:
+      summary: Soft-delete; a running entry stops first, and its sessions go with it
       responses: { "204": { description: Soft-deleted }, "404": { $ref: "#/components/responses/NotFound" } }
-  /api/log-entries/{id}/restore:
+  /api/entries/{id}/restore:
     parameters: [{ $ref: "#/components/parameters/ID" }]
     post:
       responses: { "204": { description: Restored }, "404": { $ref: "#/components/responses/NotFound" } }
-  /api/log-entries/{id}/win:
+  /api/entries/{id}/transition:
     parameters: [{ $ref: "#/components/parameters/ID" }]
     post:
-      summary: Save a log entry as a win
+      summary: Start, pause (to open), park, finish (done) or drop an entry; open also reopens a done one
+      description: >
+        Starting an entry pauses the running one and clocks the user in. Leaving active ends the
+        session at `at` (default now), which must not be before the session start or in the future.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EntryTransition" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Entry" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/entries/{id}/sessions:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      summary: The entry's sessions, newest first
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkSessionPage" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Add past time
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [startedAt, endedAt], properties: { startedAt: { $ref: "#/components/schemas/DateTime" }, endedAt: { $ref: "#/components/schemas/DateTime" } } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/WorkSession" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/work-sessions/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    patch:
+      summary: Move a session's start or end. A running session can move only its start.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { startedAt: { $ref: "#/components/schemas/DateTime" }, endedAt: { $ref: "#/components/schemas/DateTime" } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkSession" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      summary: Soft-delete a finished session
+      responses: { "204": { description: Soft-deleted }, "404": { $ref: "#/components/responses/NotFound" } }
+  /api/work-sessions/{id}/restore:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      responses: { "204": { description: Restored }, "404": { $ref: "#/components/responses/NotFound" }, "409": { $ref: "#/components/responses/Conflict" } }
+  /api/entries/{id}/win:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      summary: Save a done entry as a win
       requestBody:
         content:
           application/json:
@@ -427,96 +486,6 @@ paths:
       summary: The running task, today's queue, leftovers, done today and the clock
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Now" } } } }
-  /api/tasks:
-    get:
-      parameters:
-        - $ref: "#/components/parameters/Cursor"
-        - $ref: "#/components/parameters/Limit"
-        - { name: status, in: query, schema: { $ref: "#/components/schemas/TaskStatus" } }
-      responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TaskPage" } } } }
-    post:
-      summary: Add a task, for today unless plannedFor says otherwise. start=true starts it at once.
-      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/TaskInput" } } } }
-      responses:
-        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Task" } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "409": { $ref: "#/components/responses/Conflict" }
-  /api/tasks/reorder:
-    post:
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, required: [ids], properties: { ids: { type: array, items: { $ref: "#/components/schemas/UUID" } } } } } }
-      responses: { "204": { description: Reordered }, "400": { $ref: "#/components/responses/BadRequest" } }
-  /api/tasks/{id}:
-    parameters: [{ $ref: "#/components/parameters/ID" }]
-    get:
-      responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Task" } } } }
-        "404": { $ref: "#/components/responses/NotFound" }
-    patch:
-      summary: Edit fields. The status changes only through /transition.
-      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/TaskPatch" } } } }
-      responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Task" } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-    delete:
-      summary: Soft-delete; a running task stops first
-      responses: { "204": { description: Soft-deleted }, "404": { $ref: "#/components/responses/NotFound" } }
-  /api/tasks/{id}/restore:
-    parameters: [{ $ref: "#/components/parameters/ID" }]
-    post:
-      responses: { "204": { description: Restored }, "404": { $ref: "#/components/responses/NotFound" } }
-  /api/tasks/{id}/transition:
-    parameters: [{ $ref: "#/components/parameters/ID" }]
-    post:
-      summary: Start, pause (to open), park, finish (done) or drop a task
-      description: >
-        Starting a task pauses the running one and clocks the user in. Leaving active ends the
-        session at `at` (default now), which must not be before the session start or in the future.
-      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/TaskTransition" } } } }
-      responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Task" } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-  /api/tasks/{id}/sessions:
-    parameters: [{ $ref: "#/components/parameters/ID" }]
-    get:
-      summary: The task's sessions, newest first
-      responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TaskSessionPage" } } } }
-        "404": { $ref: "#/components/responses/NotFound" }
-    post:
-      summary: Add past time
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, required: [startedAt, endedAt], properties: { startedAt: { $ref: "#/components/schemas/DateTime" }, endedAt: { $ref: "#/components/schemas/DateTime" } } } } }
-      responses:
-        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/TaskSession" } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-  /api/task-sessions/{id}:
-    parameters: [{ $ref: "#/components/parameters/ID" }]
-    patch:
-      summary: Move a session's start or end. A running session can move only its start.
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, properties: { startedAt: { $ref: "#/components/schemas/DateTime" }, endedAt: { $ref: "#/components/schemas/DateTime" } } } } }
-      responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TaskSession" } } } }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
-    delete:
-      summary: Soft-delete a finished session
-      responses: { "204": { description: Soft-deleted }, "404": { $ref: "#/components/responses/NotFound" } }
-  /api/task-sessions/{id}/restore:
-    parameters: [{ $ref: "#/components/parameters/ID" }]
-    post:
-      responses: { "204": { description: Restored }, "404": { $ref: "#/components/responses/NotFound" }, "409": { $ref: "#/components/responses/Conflict" } }
   /api/clock/in:
     post:
       requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/ClockAt" } } } }
@@ -637,8 +606,6 @@ components:
 
   requestBodies:
     MeUpdate: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/MeUpdate" } } } }
-    LogEntryInput: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LogEntryInput" } } } }
-    LogEntryPatch: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LogEntryPatch" } } } }
     PersonInput: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PersonInput" } } } }
     PersonPatch: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PersonPatch" } } } }
     CommitmentInput: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CommitmentInput" } } } }
@@ -738,7 +705,7 @@ components:
       required: [type, resource, id]
       properties:
         type: { type: string, const: changed }
-        resource: { type: string, enum: [log-entries, people, commitments, goals, wins, weekly-reviews, me, tasks, clock] }
+        resource: { type: string, enum: [entries, people, commitments, goals, wins, weekly-reviews, me, clock] }
         id: { type: string }
     LogStats:
       type: object
@@ -755,42 +722,69 @@ components:
             required: [date, count]
             properties: { date: { $ref: "#/components/schemas/Date" }, count: { type: integer } }
 
-    LogEntry:
+    EntryStatus: { type: string, enum: [open, active, parked, done, dropped] }
+    Entry:
       type: object
-      required: [id, date, text, tags, createdAt, updatedAt, personIds, winId, taskId, taskSeconds]
+      description: A line about work. Unfinished it is a task and shows on Now; done it is part of the log.
+      required: [id, date, text, notes, tags, personIds, goalId, commitmentId, winId, estimateMin, status, parkUntil, sortOrder, completedAt, createdAt, updatedAt, totalSeconds, todaySeconds, runningSince]
       properties:
         id: { $ref: "#/components/schemas/UUID" }
-        date: { $ref: "#/components/schemas/Date" }
+        date: { allOf: [{ $ref: "#/components/schemas/Date" }], description: The day it is planned for, or once done the day it counts for }
         text: { type: string }
+        notes: { type: [string, "null"] }
         tags: { type: array, items: { type: string } }
+        personIds: { type: array, items: { $ref: "#/components/schemas/UUID" } }
+        goalId: { type: [string, "null"], format: uuid }
+        commitmentId: { type: [string, "null"], format: uuid }
+        winId: { type: [string, "null"], format: uuid, description: The live win made from this entry }
+        estimateMin: { type: [integer, "null"] }
+        status: { $ref: "#/components/schemas/EntryStatus" }
+        parkUntil: { $ref: "#/components/schemas/NullableDate" }
+        sortOrder: { type: integer }
+        completedAt: { type: [string, "null"], format: date-time, description: When it was finished; null for one written down as already done }
         createdAt: { $ref: "#/components/schemas/DateTime" }
         updatedAt: { $ref: "#/components/schemas/DateTime" }
-        personIds: { type: array, items: { $ref: "#/components/schemas/UUID" } }
-        winId: { type: [string, "null"], format: uuid, description: The live win made from this entry }
-        taskId: { type: [string, "null"], format: uuid, description: The task finished into this entry }
-        taskSeconds: { type: integer, description: Time on that task, 0 without one }
-    LogEntryInput:
+        totalSeconds: { type: integer, description: All sessions }
+        todaySeconds: { type: integer, description: The part of the sessions inside the user's local today }
+        runningSince: { type: [string, "null"], format: date-time, description: Start of the running session }
+    EntryInput:
       type: object
-      required: [date, text]
+      required: [text]
       properties:
         date: { $ref: "#/components/schemas/Date" }
         text: { type: string, minLength: 1, maxLength: 1000 }
+        notes: { type: [string, "null"], maxLength: 5000 }
         tags: { $ref: "#/components/schemas/Tags" }
         personIds: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/UUID" } }
-    LogEntryPatch:
+        goalId: { type: [string, "null"], format: uuid }
+        commitmentId: { type: [string, "null"], format: uuid }
+        estimateMin: { type: [integer, "null"], minimum: 1, maximum: 1440 }
+        status: { type: string, enum: [open, active, done], description: "Default: done" }
+    EntryPatch:
       type: object
       properties:
         date: { $ref: "#/components/schemas/Date" }
         text: { type: string, minLength: 1, maxLength: 1000 }
+        notes: { type: [string, "null"], maxLength: 5000 }
         tags: { $ref: "#/components/schemas/Tags" }
         personIds: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/UUID" } }
-    LogEntryPage:
+        goalId: { type: [string, "null"], format: uuid }
+        commitmentId: { type: [string, "null"], format: uuid }
+        estimateMin: { type: [integer, "null"], minimum: 1, maximum: 1440 }
+    EntryTransition:
+      type: object
+      required: [to]
+      properties:
+        to: { $ref: "#/components/schemas/EntryStatus" }
+        at: { $ref: "#/components/schemas/DateTime" }
+        parkUntil: { $ref: "#/components/schemas/NullableDate" }
+        date: { allOf: [{ $ref: "#/components/schemas/Date" }], description: "With to=open or done, the day it goes on. Default: today, or the day of `at`." }
+    EntryPage:
       type: object
       required: [items, nextCursor]
       properties:
-        items: { type: array, items: { $ref: "#/components/schemas/LogEntry" } }
+        items: { type: array, items: { $ref: "#/components/schemas/Entry" } }
         nextCursor: { $ref: "#/components/schemas/NextCursor" }
-
     Person:
       type: object
       required: [id, name, role, notes, archived, createdAt, updatedAt, openIOwe, openTheyOwe]
@@ -930,14 +924,14 @@ components:
 
     Win:
       type: object
-      required: [id, text, date, impact, goalId, logEntryId, tags, createdAt, updatedAt]
+      required: [id, text, date, impact, goalId, entryId, tags, createdAt, updatedAt]
       properties:
         id: { $ref: "#/components/schemas/UUID" }
         text: { type: string }
         date: { $ref: "#/components/schemas/Date" }
         impact: { type: [string, "null"] }
         goalId: { type: [string, "null"], format: uuid }
-        logEntryId: { type: [string, "null"], format: uuid }
+        entryId: { type: [string, "null"], format: uuid }
         tags: { type: array, items: { type: string } }
         createdAt: { $ref: "#/components/schemas/DateTime" }
         updatedAt: { $ref: "#/components/schemas/DateTime" }
@@ -949,7 +943,7 @@ components:
         date: { $ref: "#/components/schemas/Date" }
         impact: { type: [string, "null"], maxLength: 1000 }
         goalId: { type: [string, "null"], format: uuid }
-        logEntryId: { type: [string, "null"], format: uuid }
+        entryId: { type: [string, "null"], format: uuid }
         tags: { $ref: "#/components/schemas/Tags" }
     WinPatch:
       type: object
@@ -959,66 +953,6 @@ components:
         impact: { type: [string, "null"], maxLength: 1000 }
         goalId: { type: [string, "null"], format: uuid }
         tags: { $ref: "#/components/schemas/Tags" }
-    TaskStatus: { type: string, enum: [open, active, parked, done, dropped] }
-    Task:
-      type: object
-      required: [id, title, notes, tags, goalId, commitmentId, logEntryId, estimateMin, status, plannedFor, parkUntil, sortOrder, completedAt, createdAt, updatedAt, totalSeconds, todaySeconds, runningSince]
-      properties:
-        id: { $ref: "#/components/schemas/UUID" }
-        title: { type: string }
-        notes: { type: [string, "null"] }
-        tags: { type: array, items: { type: string } }
-        goalId: { type: [string, "null"], format: uuid }
-        commitmentId: { type: [string, "null"], format: uuid }
-        logEntryId: { type: [string, "null"], format: uuid }
-        estimateMin: { type: [integer, "null"] }
-        status: { $ref: "#/components/schemas/TaskStatus" }
-        plannedFor: { $ref: "#/components/schemas/Date" }
-        parkUntil: { $ref: "#/components/schemas/NullableDate" }
-        sortOrder: { type: integer }
-        completedAt: { type: [string, "null"], format: date-time }
-        createdAt: { $ref: "#/components/schemas/DateTime" }
-        updatedAt: { $ref: "#/components/schemas/DateTime" }
-        totalSeconds: { type: integer, description: All sessions }
-        todaySeconds: { type: integer, description: The part of the sessions inside the user's local today }
-        runningSince: { type: [string, "null"], format: date-time, description: Start of the running session }
-    TaskInput:
-      type: object
-      required: [title]
-      properties:
-        title: { type: string, minLength: 1, maxLength: 200 }
-        notes: { type: [string, "null"], maxLength: 5000 }
-        tags: { $ref: "#/components/schemas/Tags" }
-        goalId: { type: [string, "null"], format: uuid }
-        commitmentId: { type: [string, "null"], format: uuid }
-        estimateMin: { type: [integer, "null"], minimum: 1, maximum: 1440 }
-        plannedFor: { $ref: "#/components/schemas/Date" }
-        start: { type: boolean }
-    TaskPatch:
-      type: object
-      properties:
-        title: { type: string, minLength: 1, maxLength: 200 }
-        notes: { type: [string, "null"], maxLength: 5000 }
-        tags: { $ref: "#/components/schemas/Tags" }
-        goalId: { type: [string, "null"], format: uuid }
-        commitmentId: { type: [string, "null"], format: uuid }
-        estimateMin: { type: [integer, "null"], minimum: 1, maximum: 1440 }
-        plannedFor: { $ref: "#/components/schemas/Date" }
-    TaskTransition:
-      type: object
-      required: [to]
-      properties:
-        to: { $ref: "#/components/schemas/TaskStatus" }
-        at: { $ref: "#/components/schemas/DateTime" }
-        parkUntil: { $ref: "#/components/schemas/NullableDate" }
-        plannedFor: { $ref: "#/components/schemas/Date" }
-        log: { type: boolean, description: With to=done, also add a log entry for today }
-    TaskPage:
-      type: object
-      required: [items, nextCursor]
-      properties:
-        items: { type: array, items: { $ref: "#/components/schemas/Task" } }
-        nextCursor: { $ref: "#/components/schemas/NextCursor" }
     Now:
       type: object
       required: [serverNow, today, clock, staleClock, clockedSeconds, trackedSeconds, active, queue, leftover, doneToday]
@@ -1029,23 +963,23 @@ components:
         staleClock: { type: boolean, description: The open clock period started before today }
         clockedSeconds: { type: integer }
         trackedSeconds: { type: integer }
-        active: { oneOf: [{ $ref: "#/components/schemas/Task" }, { type: "null" }] }
-        queue: { type: array, items: { $ref: "#/components/schemas/Task" }, description: Open tasks for today, and parked tasks due back }
-        leftover: { type: array, items: { $ref: "#/components/schemas/Task" }, description: Open tasks planned for an earlier day }
-        doneToday: { type: array, items: { $ref: "#/components/schemas/Task" } }
-    TaskSession:
+        active: { oneOf: [{ $ref: "#/components/schemas/Entry" }, { type: "null" }] }
+        queue: { type: array, items: { $ref: "#/components/schemas/Entry" }, description: Open tasks for today, and parked tasks due back }
+        leftover: { type: array, items: { $ref: "#/components/schemas/Entry" }, description: Open tasks planned for an earlier day }
+        doneToday: { type: array, items: { $ref: "#/components/schemas/Entry" } }
+    WorkSession:
       type: object
-      required: [id, taskId, startedAt, endedAt]
+      required: [id, entryId, startedAt, endedAt]
       properties:
         id: { $ref: "#/components/schemas/UUID" }
-        taskId: { $ref: "#/components/schemas/UUID" }
+        entryId: { $ref: "#/components/schemas/UUID" }
         startedAt: { $ref: "#/components/schemas/DateTime" }
         endedAt: { type: [string, "null"], format: date-time }
-    TaskSessionPage:
+    WorkSessionPage:
       type: object
       required: [items, nextCursor]
       properties:
-        items: { type: array, items: { $ref: "#/components/schemas/TaskSession" } }
+        items: { type: array, items: { $ref: "#/components/schemas/WorkSession" } }
         nextCursor: { $ref: "#/components/schemas/NextCursor" }
     ClockAt:
       type: object
@@ -1102,13 +1036,13 @@ components:
         iOwe: { type: array, items: { $ref: "#/components/schemas/Commitment" } }
         theyOwe: { type: array, items: { $ref: "#/components/schemas/Commitment" } }
         commitmentsCreated: { type: array, items: { $ref: "#/components/schemas/Commitment" } }
-        logEntries: { type: array, items: { $ref: "#/components/schemas/LogEntry" } }
+        logEntries: { type: array, items: { $ref: "#/components/schemas/Entry" } }
         goals: { type: array, items: { $ref: "#/components/schemas/Goal" }, description: Active goals }
         stats: { $ref: "#/components/schemas/WeekStats" }
         review: { oneOf: [{ $ref: "#/components/schemas/WeeklyReview" }, { type: "null" }] }
         previousWeekStart: { $ref: "#/components/schemas/Date" }
         previousWeekSkipped: { type: boolean }
-        parkedTasks: { type: array, items: { $ref: "#/components/schemas/Task" } }
+        parkedTasks: { type: array, items: { $ref: "#/components/schemas/Entry" } }
     OneOnOne:
       type: object
       required: [person, today, lastOneOnOne, iOwe, theyOwe, logEntries]
@@ -1118,18 +1052,22 @@ components:
         lastOneOnOne: { $ref: "#/components/schemas/NullableDate" }
         iOwe: { type: array, items: { $ref: "#/components/schemas/Commitment" } }
         theyOwe: { type: array, items: { $ref: "#/components/schemas/Commitment" } }
-        logEntries: { type: array, items: { $ref: "#/components/schemas/LogEntry" } }
+        logEntries: { type: array, items: { $ref: "#/components/schemas/Entry" } }
 
     SearchResults:
       type: object
-      required: [logEntries, commitments, people, goals, checkins, wins]
+      required: [entries, commitments, people, goals, checkins, wins]
       properties:
-        logEntries:
+        entries:
           type: array
           items:
             type: object
-            required: [id, date, text]
-            properties: { id: { $ref: "#/components/schemas/UUID" }, date: { $ref: "#/components/schemas/Date" }, text: { type: string } }
+            required: [id, date, text, status]
+            properties:
+              id: { $ref: "#/components/schemas/UUID" }
+              date: { $ref: "#/components/schemas/Date" }
+              text: { type: string }
+              status: { $ref: "#/components/schemas/EntryStatus" }
         commitments:
           type: array
           items:
@@ -1180,18 +1118,17 @@ components:
       type: object
       required: [version]
       properties:
-        version: { type: integer, const: 1 }
+        version: { type: integer, const: 2 }
         exportedAt: { $ref: "#/components/schemas/DateTime" }
         people: { type: array, items: { type: object, additionalProperties: true } }
-        log_entries: { type: array, items: { type: object, additionalProperties: true } }
-        log_entry_people: { type: array, items: { type: object, additionalProperties: true } }
+        entries: { type: array, items: { type: object, additionalProperties: true } }
+        entry_people: { type: array, items: { type: object, additionalProperties: true } }
         commitments: { type: array, items: { type: object, additionalProperties: true } }
         goals: { type: array, items: { type: object, additionalProperties: true } }
         goal_checkins: { type: array, items: { type: object, additionalProperties: true } }
         wins: { type: array, items: { type: object, additionalProperties: true } }
         weekly_reviews: { type: array, items: { type: object, additionalProperties: true } }
-        tasks: { type: array, items: { type: object, additionalProperties: true } }
-        task_sessions: { type: array, items: { type: object, additionalProperties: true } }
+        work_sessions: { type: array, items: { type: object, additionalProperties: true } }
         clock_periods: { type: array, items: { type: object, additionalProperties: true } }
     ImportResult:
       type: object
@@ -1200,17 +1137,16 @@ components:
         dryRun: { type: boolean }
         counts:
           type: object
-          required: [people, peopleMerged, log_entries, log_entry_people, commitments, goals, goal_checkins, wins, weekly_reviews, tasks, task_sessions, clock_periods]
+          required: [people, peopleMerged, entries, entry_people, commitments, goals, goal_checkins, wins, weekly_reviews, work_sessions, clock_periods]
           properties:
             people: { type: integer }
             peopleMerged: { type: integer }
-            log_entries: { type: integer }
-            log_entry_people: { type: integer }
+            entries: { type: integer }
+            entry_people: { type: integer }
             commitments: { type: integer }
             goals: { type: integer }
             goal_checkins: { type: integer }
             wins: { type: integer }
             weekly_reviews: { type: integer }
-            tasks: { type: integer }
-            task_sessions: { type: integer }
+            work_sessions: { type: integer }
             clock_periods: { type: integer }

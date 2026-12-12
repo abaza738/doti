@@ -10,7 +10,7 @@ const data = useData()
 const me = useMe()
 const actions = useActions()
 const goals = data.list<Goal>('goals')
-const tags = data.query<{ items: string[] }>('/api/tags', {}, ['log-entries', 'wins'])
+const tags = data.query<{ items: string[] }>('/api/tags', {}, ['entries', 'wins'])
 
 const q = (k: string) => (typeof route.query[k] === 'string' ? (route.query[k] as string) : undefined)
 const presets = [

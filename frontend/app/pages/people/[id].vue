@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Commitment, LogEntry, Person } from '~/types'
+import type { Commitment, Entry, Person } from '~/types'
 import { addDays } from '~/utils/dates'
 import { ApiFailure } from '~/composables/useApi'
 
@@ -11,7 +11,7 @@ const actions = useActions()
 const people = data.list<Person>('people')
 const person = computed(() => people.items.find(p => p.id === id.value))
 const peopleById = computed(() => new Map(people.items.map(p => [p.id, p])))
-const recent = computed(() => data.list<LogEntry>('log-entries', { person: id.value, from: addDays(me.today, -29) }))
+const recent = computed(() => data.list<Entry>('entries', { status: 'done', person: id.value, from: addDays(me.today, -29) }))
 const allCommitments = computed(() => data.list<Commitment>('commitments', { person: id.value, status: 'all' }))
 const status = ref<'open' | 'closed' | 'all'>('open')
 const editOpen = ref(false)

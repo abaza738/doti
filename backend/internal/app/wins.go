@@ -11,12 +11,12 @@ import (
 )
 
 type winInput struct {
-	Text       string     `json:"text"`
-	Date       dates.Date `json:"date"`
-	Impact     *string    `json:"impact"`
-	GoalID     *uuid.UUID `json:"goalId"`
-	LogEntryID *uuid.UUID `json:"logEntryId"`
-	Tags       []string   `json:"tags"`
+	Text    string     `json:"text"`
+	Date    dates.Date `json:"date"`
+	Impact  *string    `json:"impact"`
+	GoalID  *uuid.UUID `json:"goalId"`
+	EntryID *uuid.UUID `json:"entryId"`
+	Tags    []string   `json:"tags"`
 }
 
 func (in *winInput) validate() error {
@@ -83,13 +83,13 @@ func (a *App) createWinFrom(w http.ResponseWriter, r *http.Request, in winInput)
 	}
 	uid := currentUser(r).ID
 	id, err := a.q.CreateWin(r.Context(), db.CreateWinParams{
-		UserID: uid, Text: in.Text, Date: in.Date, Impact: in.Impact, GoalID: in.GoalID, LogEntryID: in.LogEntryID, Tags: in.Tags,
+		UserID: uid, Text: in.Text, Date: in.Date, Impact: in.Impact, GoalID: in.GoalID, EntryID: in.EntryID, Tags: in.Tags,
 	})
 	if isNoRows(err) {
 		if in.GoalID != nil {
 			return errField("goalId", "Unknown goal")
 		}
-		return errField("logEntryId", "Unknown log entry")
+		return errField("entryId", "Unknown entry")
 	}
 	if isUnique(err) {
 		return errConflict("This entry is already saved as a win.")
@@ -103,8 +103,8 @@ func (a *App) createWinFrom(w http.ResponseWriter, r *http.Request, in winInput)
 	}
 	a.publish(r, "wins", id)
 	a.publish(r, "goals", id)
-	if in.LogEntryID != nil {
-		a.publish(r, "log-entries", *in.LogEntryID)
+	if in.EntryID != nil {
+		a.publish(r, "entries", *in.EntryID)
 	}
 	return created(w, row)
 }
@@ -145,13 +145,13 @@ func (a *App) updateWin(w http.ResponseWriter, r *http.Request) error {
 func (a *App) deleteWin(w http.ResponseWriter, r *http.Request) error {
 	return a.softOp(func(ctx context.Context, id, u uuid.UUID) (int64, error) {
 		return a.q.SoftDeleteWin(ctx, db.SoftDeleteWinParams{ID: id, UserID: u})
-	}, "wins", "goals", "log-entries")(w, r)
+	}, "wins", "goals", "entries")(w, r)
 }
 
 func (a *App) restoreWin(w http.ResponseWriter, r *http.Request) error {
 	return a.softOp(func(ctx context.Context, id, u uuid.UUID) (int64, error) {
 		return a.q.RestoreWin(ctx, db.RestoreWinParams{ID: id, UserID: u})
-	}, "wins", "goals", "log-entries")(w, r)
+	}, "wins", "goals", "entries")(w, r)
 }
 
 // --- weekly reviews ---
@@ -326,7 +326,7 @@ func (a *App) reviewFor(w http.ResponseWriter, r *http.Request, ws dates.Date, c
 	if err != nil {
 		return err
 	}
-	entries, err := a.q.ListLogEntries(ctx, db.ListLogEntriesParams{UserID: u.ID, DateFrom: &ws, DateTo: &end, Lim: 200})
+	entries, err := a.entryList(r, db.ListEntriesParams{Status: &statusDone, DateFrom: &ws, DateTo: &end, Lim: 200})
 	if err != nil {
 		return err
 	}
@@ -339,9 +339,7 @@ func (a *App) reviewFor(w http.ResponseWriter, r *http.Request, ws dates.Date, c
 	if err != nil {
 		return err
 	}
-	parked := "parked"
-	dd := a.day(r)
-	parkedTasks, err := a.q.ListTasks(ctx, db.ListTasksParams{Now: dd.now, DayFrom: dd.from, DayTo: dd.to, UserID: u.ID, Status: &parked, Lim: 200})
+	parkedTasks, err := a.entryList(r, db.ListEntriesParams{Status: &statusParked, Lim: 200})
 	if err != nil {
 		return err
 	}

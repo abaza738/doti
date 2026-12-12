@@ -10,7 +10,7 @@ const data = useData()
 const { state, active, activeSeconds, clockedSeconds, next, now } = useNow()
 const actions = useActions()
 
-const go = (to: 'open' | 'done' | 'parked' | 'active', id = active.value?.id) => id && actions.transitionTask(id, to).catch(() => {})
+const go = (to: 'open' | 'done' | 'parked' | 'active', id = active.value?.id) => id && actions.transitionEntry(id, to).catch(() => {})
 const pauseOrResume = () => (active.value ? go('open') : next.value && go('active', next.value.id))
 const startNext = () => next.value && go('active', next.value.id)
 
@@ -25,11 +25,11 @@ async function add() {
   const t = title.value.trim()
   if (!t) return
   title.value = ''
-  await actions.addTask({ title: t, start: true }).catch(() => {})
+  await actions.createEntry({ text: t, status: 'active' }).catch(() => {})
 }
 
 // Tab title shows the timer, so it can be seen from other tabs.
-useHead({ title: () => (active.value ? `${formatTimer(activeSeconds.value)} · ${active.value.title}` : 'Focus') })
+useHead({ title: () => (active.value ? `${formatTimer(activeSeconds.value)} · ${active.value.text}` : 'Focus') })
 
 // Keep the screen awake while the page is open.
 // The browser drops the lock whenever the tab is hidden, so ask again each time.
@@ -95,7 +95,7 @@ onBeforeUnmount(() => {
       <div class="max-w-[760px] w-full">
         <p class="meta mb-6">{{ clockTime(now) }} · {{ formatDuration(clockedSeconds) }} today</p>
         <template v-if="active">
-          <h2 class="focus-title font-display font-semibold break-words">{{ active.title }}</h2>
+          <h2 class="focus-title font-display font-semibold break-words line-clamp-5">{{ active.text }}</h2>
           <div class="focus-timer font-display font-semibold tabular-nums my-8" role="timer" aria-live="off">{{ formatTimer(activeSeconds) }}</div>
           <div class="flex flex-wrap justify-center gap-2">
             <button type="button" class="btn btn-primary" @click="go('open')">Pause <kbd class="kbd">Space</kbd></button>
@@ -103,16 +103,16 @@ onBeforeUnmount(() => {
             <button type="button" class="btn btn-secondary" @click="go('parked')">Park <kbd class="kbd">P</kbd></button>
             <button v-if="next" type="button" class="btn btn-secondary" @click="startNext">Next <kbd class="kbd">N</kbd></button>
           </div>
-          <p v-if="next" class="meta mt-10">Next: {{ next.title }}</p>
+          <p v-if="next" class="meta mt-10">Next: {{ next.text }}</p>
         </template>
         <template v-else-if="next">
           <p class="text-section text-muted mb-3">Up next</p>
-          <h2 class="focus-title font-display font-semibold break-words mb-8">{{ next.title }}</h2>
+          <h2 class="focus-title font-display font-semibold break-words line-clamp-5 mb-8">{{ next.text }}</h2>
           <button type="button" class="btn btn-primary" @click="startNext">Start <kbd class="kbd">Space</kbd></button>
         </template>
         <form v-else-if="state.data" class="flex gap-2 max-w-[440px] mx-auto" @submit.prevent="add">
           <label for="focus-add" class="sr-only">What are you working on?</label>
-          <input id="focus-add" v-model="title" class="field" placeholder="What are you working on?" maxlength="200" autocomplete="off">
+          <input id="focus-add" v-model="title" class="field" placeholder="What are you working on?" maxlength="1000" autocomplete="off">
           <button type="submit" class="btn btn-primary">Start</button>
         </form>
         <p v-else-if="state.status === 'error'">{{ state.error }} <button type="button" class="btn btn-secondary ml-2" @click="data.retry(state)">Retry</button></p>

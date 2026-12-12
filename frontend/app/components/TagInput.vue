@@ -5,7 +5,7 @@ const props = withDefaults(defineProps<{ id?: string; placeholder?: string }>(),
 const model = defineModel<string[]>({ required: true })
 const term = ref('')
 const listId = useId()
-const suggestions = useData().query<{ items: string[] }>('/api/tags', {}, ['log-entries', 'wins'])
+const suggestions = useData().query<{ items: string[] }>('/api/tags', {}, ['entries', 'wins'])
 
 function add() {
   const parts = term.value.split(',').map(t => t.trim()).filter(Boolean)

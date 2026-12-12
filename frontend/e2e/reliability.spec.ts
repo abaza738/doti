@@ -17,7 +17,7 @@ const row = (page: Page, text: string) => page.locator('[data-row]', { hasText: 
 
 test('the timer keeps its time going in and out of Focus', async ({ page, context }, info) => {
   await freshUser(context, userFor(16, info.project.name))
-  await post(context, '/api/tasks', { title: 'Deep work', start: true })
+  await post(context, '/api/entries', { text: 'Deep work', status: 'active' })
   await page.goto('/now')
   await expect(page.getByRole('timer')).toHaveAttribute('title', '0:05', { timeout: 15_000 })
   const start = Date.now()
@@ -39,7 +39,7 @@ test('the timer keeps its time going in and out of Focus', async ({ page, contex
 
 test('leaving full screen leaves Focus', async ({ page, context }, info) => {
   await freshUser(context, userFor(17, info.project.name))
-  await post(context, '/api/tasks', { title: 'Deep work', start: true })
+  await post(context, '/api/entries', { text: 'Deep work', status: 'active' })
   await page.goto('/now')
   await page.getByRole('button', { name: /^Focus/ }).click()
   await expect(page).toHaveURL(/\/focus$/)
@@ -50,10 +50,10 @@ test('leaving full screen leaves Focus', async ({ page, context }, info) => {
 
 test('editing a second task edits that task', async ({ page, context }, info) => {
   await freshUser(context, userFor(18, info.project.name))
-  await post(context, '/api/tasks', { title: 'Alpha' })
-  await post(context, '/api/tasks', { title: 'Beta' })
+  await post(context, '/api/entries', { text: 'Alpha', status: 'open' })
+  await post(context, '/api/entries', { text: 'Beta', status: 'open' })
   await page.goto('/now')
-  const title = page.getByLabel('Title')
+  const title = page.getByLabel('Text', { exact: true })
   for (const name of ['Alpha', 'Beta']) {
     await row(page, name).click()
     await page.getByRole('button', { name: 'Edit', exact: true }).click()
@@ -61,30 +61,30 @@ test('editing a second task edits that task', async ({ page, context }, info) =>
     await page.getByRole('button', { name: 'Save' }).click()
     await expect(title).toHaveCount(0)
   }
-  expect((await now(context)).queue.map((t: { title: string }) => t.title).sort()).toEqual(['Alpha', 'Beta'])
+  expect((await now(context)).queue.map((t: { text: string }) => t.text).sort()).toEqual(['Alpha', 'Beta'])
 })
 
-test('adding time keeps a title being edited', async ({ page, context }, info) => {
+test('adding time keeps the text being edited', async ({ page, context }, info) => {
   await freshUser(context, userFor(19, info.project.name))
-  await post(context, '/api/tasks', { title: 'Alpha' })
+  await post(context, '/api/entries', { text: 'Alpha', status: 'open' })
   await page.goto('/now')
   await row(page, 'Alpha').click()
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByLabel('Title')).toHaveValue('Alpha')
-  await dialog.getByLabel('Title').fill('Alpha, renamed')
+  await expect(dialog.getByLabel('Text', { exact: true })).toHaveValue('Alpha')
+  await dialog.getByLabel('Text', { exact: true }).fill('Alpha, renamed')
   await dialog.getByLabel('Date').fill(utcDay(-1))
   await dialog.getByLabel('From').fill('09:00')
   await dialog.getByLabel('To', { exact: true }).fill('10:00')
   await dialog.getByRole('button', { name: 'Add time' }).click()
   await expect(dialog.getByRole('listitem')).toHaveCount(1)
-  await expect(dialog.getByLabel('Title')).toHaveValue('Alpha, renamed')
+  await expect(dialog.getByLabel('Text', { exact: true })).toHaveValue('Alpha, renamed')
 })
 
 test('typing notes then pressing Pause does both', async ({ page, context }, info) => {
   await freshUser(context, userFor(20, info.project.name))
-  await post(context, '/api/tasks', { title: 'Deep work', start: true })
-  await page.route('**/api/tasks/*', async (r) => { await new Promise(f => setTimeout(f, 600)); await r.continue() }) // a slow save
+  await post(context, '/api/entries', { text: 'Deep work', status: 'active' })
+  await page.route('**/api/entries/*', async (r) => { await new Promise(f => setTimeout(f, 600)); await r.continue() }) // a slow save
   await page.goto('/now')
   await page.getByLabel('Notes').fill('Half way through')
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
@@ -94,7 +94,7 @@ test('typing notes then pressing Pause does both', async ({ page, context }, inf
 
 test('notes are saved when the page is left from the keyboard', async ({ page, context }, info) => {
   await freshUser(context, userFor(21, info.project.name))
-  await post(context, '/api/tasks', { title: 'Deep work' })
+  await post(context, '/api/entries', { text: 'Deep work', status: 'open' })
   await page.goto('/now')
   await row(page, 'Deep work').click()
   await page.getByLabel('Notes').fill('Do not lose this')
@@ -107,7 +107,7 @@ test('notes are saved when the page is left from the keyboard', async ({ page, c
 
 test('notes are saved when the page is closed right after typing', async ({ page, context }, info) => {
   await freshUser(context, userFor(33, info.project.name))
-  await post(context, '/api/tasks', { title: 'Deep work' })
+  await post(context, '/api/entries', { text: 'Deep work', status: 'open' })
   await page.goto('/now')
   await row(page, 'Deep work').click()
   await page.getByLabel('Notes').fill('Last words')
@@ -117,11 +117,11 @@ test('notes are saved when the page is closed right after typing', async ({ page
 
 test('notes written in another tab are not overwritten by looking at them', async ({ page, context }, info) => {
   await freshUser(context, userFor(22, info.project.name))
-  const t = await post(context, '/api/tasks', { title: 'Deep work', notes: 'old' })
+  const t = await post(context, '/api/entries', { text: 'Deep work', notes: 'old', status: 'open' })
   await page.goto('/now')
   await row(page, 'Deep work').click()
   await expect(page.getByLabel('Notes')).toHaveValue('old')
-  expect((await context.request.patch(`${API}/api/tasks/${t.id}`, { headers, data: { notes: 'new' } })).ok()).toBe(true)
+  expect((await context.request.patch(`${API}/api/entries/${t.id}`, { headers, data: { notes: 'new' } })).ok()).toBe(true)
   await expect(page.getByLabel('Notes')).toHaveValue('new')
   await page.getByLabel('Notes').focus()
   await page.getByLabel('Add for later today').focus()
@@ -131,7 +131,7 @@ test('notes written in another tab are not overwritten by looking at them', asyn
 
 test('tasks typed faster than the server answers are all kept', async ({ page, context }, info) => {
   await freshUser(context, userFor(23, info.project.name))
-  await page.route('**/api/tasks', async (r) => { await new Promise(f => setTimeout(f, 500)); await r.continue() })
+  await page.route('**/api/entries', async (r) => { await new Promise(f => setTimeout(f, 500)); await r.continue() })
   await page.goto('/now')
   const input = page.getByLabel('Add for later today')
   for (const t of ['One', 'Two', 'Three']) {
@@ -143,28 +143,28 @@ test('tasks typed faster than the server answers are all kept', async ({ page, c
 
 test('moving a task several places quickly lands where it was put', async ({ page, context }, info) => {
   await freshUser(context, userFor(24, info.project.name))
-  for (const t of ['A1', 'B2', 'C3', 'D4']) await post(context, '/api/tasks', { title: t })
-  await page.route('**/api/tasks/reorder', async (r) => { await new Promise(f => setTimeout(f, 400)); await r.continue() })
+  for (const t of ['A1', 'B2', 'C3', 'D4']) await post(context, '/api/entries', { text: t, status: 'open' })
+  await page.route('**/api/entries/reorder', async (r) => { await new Promise(f => setTimeout(f, 400)); await r.continue() })
   await page.goto('/now')
   await row(page, 'A1').focus()
   for (let i = 0; i < 3; i++) {
     await page.keyboard.press('Shift+ArrowDown')
     await page.waitForTimeout(60)
   }
-  await expect.poll(async () => (await now(context)).queue.map((t: { title: string }) => t.title), { timeout: 10_000 }).toEqual(['B2', 'C3', 'D4', 'A1'])
+  await expect.poll(async () => (await now(context)).queue.map((t: { text: string }) => t.text), { timeout: 10_000 }).toEqual(['B2', 'C3', 'D4', 'A1'])
 })
 
 test('a failed save can be tried again and nothing typed is lost', async ({ page, context }, info) => {
   await freshUser(context, userFor(25, info.project.name))
   await page.goto('/log')
   await expect(page.getByText('Nothing logged yet')).toBeVisible()
-  await page.route('**/api/log-entries', r => (r.request().method() === 'POST' ? r.abort() : r.continue()))
+  await page.route('**/api/entries', r => (r.request().method() === 'POST' ? r.abort() : r.continue()))
   await page.getByLabel('What did you do?').fill('Wrote a long entry')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   const again = page.getByRole('button', { name: 'Try again' })
   await expect(again).toBeVisible()
   await page.waitForTimeout(6500) // it outlives an ordinary toast
-  await page.unroute('**/api/log-entries')
+  await page.unroute('**/api/entries')
   await again.click()
   await expect(row(page, 'Wrote a long entry')).toBeVisible()
   await page.reload()
@@ -173,7 +173,7 @@ test('a failed save can be tried again and nothing typed is lost', async ({ page
 
 test('Focus says so when an action fails', async ({ page, context }, info) => {
   await freshUser(context, userFor(26, info.project.name))
-  await post(context, '/api/tasks', { title: 'Deep work', start: true })
+  await post(context, '/api/entries', { text: 'Deep work', status: 'active' })
   await page.goto('/focus')
   await page.route('**/transition', r => r.fulfill({ status: 500, headers: { 'Access-Control-Allow-Origin': new URL(page.url()).origin, 'Access-Control-Allow-Credentials': 'true' }, json: { error: { code: 'internal', message: 'Something went wrong. Try again.' } } }))
   await page.getByRole('button', { name: /^Pause/ }).click()
@@ -186,7 +186,7 @@ test('changes made while live updates were down show once they are back', async 
   await page.goto('/log')
   await expect(page.getByText('Nothing logged yet')).toBeVisible()
   await page.waitForTimeout(500)
-  await post(context, '/api/log-entries', { text: 'Added elsewhere', date: utcDay() })
+  await post(context, '/api/entries', { text: 'Added elsewhere', date: utcDay() })
   await page.unroute('**/api/events')
   await expect(page.getByText('Added elsewhere')).toBeVisible({ timeout: 10_000 })
 })
@@ -203,9 +203,9 @@ test('a slow old answer does not replace a newer one', async ({ page, context },
     if (slow) await new Promise(f => setTimeout(f, 2500))
     await r.fulfill({ response: res })
   })
-  await post(context, '/api/tasks', { title: 'First' })
+  await post(context, '/api/entries', { text: 'First', status: 'open' })
   await page.waitForTimeout(700)
-  await post(context, '/api/tasks', { title: 'Second' })
+  await post(context, '/api/entries', { text: 'Second', status: 'open' })
   await expect(row(page, 'Second')).toBeVisible()
   await page.waitForTimeout(2500)
   await expect(row(page, 'Second')).toBeVisible()
@@ -274,7 +274,7 @@ test('after the computer sleeps, live updates come back by themselves', async ({
 
 test('a long stretch away from the page does not change the time', async ({ page, context }, info) => {
   await freshUser(context, userFor(35, info.project.name))
-  await post(context, '/api/tasks', { title: 'Deep work', start: true })
+  await post(context, '/api/entries', { text: 'Deep work', status: 'active' })
   await page.clock.install()
   await page.goto('/now')
   await expect(page.getByRole('timer')).toBeVisible()
@@ -307,7 +307,7 @@ test('one failing request does not set off endless refetching', async ({ page, c
   let requests = 0
   await page.route('**/api/now', r => r.abort())
   page.on('request', (r) => { if (r.url().includes('/api/')) requests++ })
-  await post(context, '/api/tasks', { title: 'From elsewhere' })
+  await post(context, '/api/entries', { text: 'From elsewhere', status: 'open' })
   await page.waitForTimeout(3000)
   expect(requests).toBeGreaterThan(0)
   expect(requests).toBeLessThan(20)
@@ -317,7 +317,7 @@ test('an entry added while the list is still loading shows, even without live up
   await freshUser(context, userFor(39, info.project.name))
   await page.route('**/api/events', r => r.abort())
   let first = true
-  await page.route('**/api/log-entries?*', async (r) => {
+  await page.route('**/api/entries?*', async (r) => {
     if (!first) return r.continue()
     first = false
     const old = await r.fetch() // the empty list, answered late
@@ -333,8 +333,8 @@ test('an entry added while the list is still loading shows, even without live up
 
 test('undo works before the server has confirmed the delete', async ({ page, context }, info) => {
   await freshUser(context, userFor(40, info.project.name))
-  await post(context, '/api/log-entries', { text: 'Keep me', date: new Date().toISOString().slice(0, 10) })
-  await page.route('**/api/log-entries/*', async (r) => { // the delete, not the restore
+  await post(context, '/api/entries', { text: 'Keep me', date: new Date().toISOString().slice(0, 10) })
+  await page.route('**/api/entries/*', async (r) => { // the delete, not the restore
     await new Promise(done => setTimeout(done, 1500))
     await r.continue()
   })

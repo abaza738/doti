@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Task } from '~/types'
+import type { Entry } from '~/types'
 import { formatSpent } from '~/utils/time'
 
 definePageMeta({ flush: true }) // the parked tray sits on the bottom edge
@@ -8,7 +8,8 @@ const data = useData()
 const me = useMe()
 const actions = useActions()
 const { state, active } = useNow()
-const parkedList = data.list<Task>('tasks', { status: 'parked' })
+const parkedList = data.list<Entry>('entries', { status: 'parked' })
+useHighlight(() => state.status === 'ready' && parkedList.status === 'ready')
 
 // the order being saved, shown until the server has it
 const order = ref<string[] | null>(null)
@@ -28,14 +29,15 @@ const tray = computed(() => [
 // A long list of finished tasks folds, so the running one stays in view.
 const KEEP = 3
 const unfolded = ref(false)
-const done = computed(() => [...(state.data?.doneToday ?? [])].sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? '')))
+const doneAt = (t: Entry) => Date.parse(t.completedAt ?? t.createdAt) // no finish time: written down as already done
+const done = computed(() => [...(state.data?.doneToday ?? [])].sort((a, b) => doneAt(a) - doneAt(b)))
 const folded = computed(() => (unfolded.value || done.value.length <= KEEP + 1 ? [] : done.value.slice(0, -KEEP)))
 const shown = computed(() => done.value.slice(folded.value.length))
 const foldedSeconds = computed(() => folded.value.reduce((n, t) => n + t.todaySeconds, 0))
 
 // One task is open at a time. A started one moves to the block.
 const openId = ref<string | null>(null)
-const toggle = (t: Task) => { openId.value = openId.value === t.id ? null : t.id }
+const toggle = (t: Entry) => { openId.value = openId.value === t.id ? null : t.id }
 watch(() => active.value?.id, (id) => { if (id === openId.value) openId.value = null })
 
 // add
@@ -45,13 +47,13 @@ function ask() {
   const t = asked.value.trim()
   if (!t) return
   asked.value = ''
-  actions.addTask({ title: t, start: true }).catch(() => {})
+  actions.createEntry({ text: t, status: 'active' }).catch(() => {})
 }
 function add(start: boolean) {
   const t = title.value.trim()
   if (!t) return
   title.value = ''
-  actions.addTask({ title: t, start }).catch(() => {})
+  actions.createEntry({ text: t, status: start ? 'active' : 'open' }).catch(() => {})
 }
 
 // reorder
@@ -61,7 +63,7 @@ async function place(ids: string[], first?: () => Promise<unknown>) {
   const mine = ++moves
   try {
     await first?.()
-    await actions.reorderTasks(ids)
+    await actions.reorderEntries(ids)
   } catch { /* a toast says why */ }
   if (mine === moves) order.value = null
 }
@@ -73,7 +75,7 @@ function move(i: number, delta: number) {
 }
 
 // drag: within today, from the tray into today, from today into the tray
-const dragged = ref<Task | null>(null)
+const dragged = ref<Entry | null>(null)
 const fromTray = computed(() => tray.value.some(t => t.id === dragged.value?.id))
 /** Dropped on today's task number `i`, or elsewhere on the day. */
 function dropToday(i?: number) {
@@ -94,7 +96,7 @@ function dropToday(i?: number) {
 function dropTray() {
   const t = fromTray.value ? null : dragged.value
   dragged.value = null
-  if (t) actions.transitionTask(t.id, 'parked').catch(() => {})
+  if (t) actions.transitionEntry(t.id, 'parked').catch(() => {})
 }
 
 /** A mouse wheel moves a full tray sideways. */
@@ -107,7 +109,7 @@ function wheel(e: WheelEvent) {
 
 const editOpen = ref(false)
 const editId = ref<string | null>(null)
-function edit(t: Task) {
+function edit(t: Entry) {
   editId.value = t.id
   editOpen.value = true
 }
@@ -124,7 +126,7 @@ function edit(t: Task) {
         <div class="now-day" @dragover.prevent @drop.prevent="dropToday()">
           <ol v-if="done.length" class="line is-past" aria-label="Done today">
             <li v-if="folded.length" class="fold">
-              <button type="button" class="meta" @click="unfolded = true">{{ folded.length }} more done, {{ formatSpent(foldedSeconds) }}</button>
+              <button type="button" class="meta" @click="unfolded = true">{{ folded.length }} more done{{ foldedSeconds ? `, ${formatSpent(foldedSeconds)}` : '' }}</button>
             </li>
             <TaskRow v-for="t in shown" :key="t.id" :task="t" kind="done" :open="openId === t.id" @toggle="toggle(t)" @edit="edit(t)" />
           </ol>
@@ -132,7 +134,7 @@ function edit(t: Task) {
           <div class="pb-3.5" :class="{ 'pt-3.5': done.length }">
             <NowTask v-if="active" :key="active.id" :task="active" @edit="edit(active)" />
             <form v-else class="chrome slab is-idle flex items-center gap-3" @submit.prevent="ask">
-              <input v-model="asked" class="ask font-display font-semibold" aria-label="What are you working on?" placeholder="What are you working on?" maxlength="200" autocomplete="off">
+              <input v-model="asked" class="ask font-display font-semibold" aria-label="What are you working on?" placeholder="What are you working on?" maxlength="1000" autocomplete="off">
               <button type="submit" class="btn btn-primary" :disabled="!asked.trim()">Start</button>
             </form>
           </div>
@@ -147,7 +149,7 @@ function edit(t: Task) {
               <TaskIcon name="plus" :size="10" class="add-plus" />
               <form class="flex items-center gap-1.5 min-w-0" @submit.prevent="add(false)">
                 <input
-                  id="task-title" v-model="title" aria-label="Add for later today" placeholder="Add for later today" maxlength="200" autocomplete="off"
+                  id="task-title" v-model="title" aria-label="Add for later today" placeholder="Add for later today" maxlength="1000" autocomplete="off"
                   data-shortcut="new" @keydown.enter.shift.prevent="add(true)"
                 >
                 <template v-if="title.trim()">
@@ -170,7 +172,7 @@ function edit(t: Task) {
         </ul>
       </section>
     </LoadState>
-    <TaskDialog v-if="editId" :key="editId" v-model:open="editOpen" :task-id="editId" />
+    <EntryDialog v-if="editId" :key="editId" v-model:open="editOpen" :entry-id="editId" />
   </div>
 </template>
 

@@ -31,28 +31,26 @@ export interface QueryState<T = unknown> {
   at: number // device time when data arrived
 }
 
-/** Which change events make a list stale. A log entry list shows win
- * state and people chips, so it also listens for wins and people. */
+/** Which change events make a list stale. An entry list shows win state and
+ * people chips, so it also listens for wins and people. */
 const DEPENDS: Record<Resource, Resource[]> = {
-  'log-entries': ['log-entries', 'wins', 'people'],
+  entries: ['entries', 'wins', 'people', 'goals', 'commitments'],
   people: ['people', 'commitments'],
   commitments: ['commitments', 'people'],
   goals: ['goals', 'wins'],
-  wins: ['wins', 'goals', 'log-entries'],
+  wins: ['wins', 'goals', 'entries'],
   'weekly-reviews': ['weekly-reviews'],
   me: ['me'],
-  tasks: ['tasks', 'goals', 'commitments'],
   clock: ['clock'],
 }
 
 const PATHS: Partial<Record<Resource, string>> = {
-  'log-entries': '/api/log-entries',
+  entries: '/api/entries',
   people: '/api/people',
   commitments: '/api/commitments',
   goals: '/api/goals',
   wins: '/api/wins',
   'weekly-reviews': '/api/weekly-reviews',
-  tasks: '/api/tasks',
 }
 
 const SLOW_MS = 10_000

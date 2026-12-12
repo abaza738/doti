@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LogEntry, Person } from '~/types'
+import type { Entry, Person } from '~/types'
 import type { ListState } from '~/stores/data'
 import { addDays, formatDay } from '~/utils/dates'
 
@@ -9,7 +9,7 @@ const data = useData()
 const me = useMe()
 const api = useApi()
 const people = data.list<Person>('people')
-const tags = data.query<{ items: string[] }>('/api/tags', {}, ['log-entries', 'wins'])
+const tags = data.query<{ items: string[] }>('/api/tags', {}, ['entries', 'wins'])
 const peopleById = computed(() => new Map(people.items.map(p => [p.id, p])))
 
 const q = (k: string) => (typeof route.query[k] === 'string' ? (route.query[k] as string) : undefined)
@@ -22,12 +22,12 @@ function setFilter(key: string, value: string | undefined) {
 
 // 30 days at a time. With a date range in the filters, that range instead.
 const windows = ref(1)
-const lists = computed<ListState<LogEntry>[]>(() => {
+const lists = computed<ListState<Entry>[]>(() => {
   const f = filters.value
-  if (f.from || f.to) return [data.list<LogEntry>('log-entries', f)]
+  if (f.from || f.to) return [data.list<Entry>('entries', { ...f, status: 'done' })]
   return Array.from({ length: windows.value }, (_, i) => {
     const to = addDays(me.today, -30 * i)
-    return data.list<LogEntry>('log-entries', { from: addDays(to, -29), to: i === 0 ? undefined : to, tag: f.tag, person: f.person })
+    return data.list<Entry>('entries', { status: 'done', from: addDays(to, -29), to: i === 0 ? undefined : to, tag: f.tag, person: f.person })
   })
 })
 const entries = computed(() => lists.value.flatMap(l => l.items))
@@ -36,7 +36,7 @@ const allReady = computed(() => lists.value.every(l => l.status === 'ready'))
 const oldestShown = computed(() => addDays(me.today, -30 * windows.value + 1))
 
 const groups = computed(() => {
-  const out: { date: string; entries: LogEntry[] }[] = []
+  const out: { date: string; entries: Entry[] }[] = []
   for (const e of entries.value) {
     const last = out[out.length - 1]
     if (last?.date === e.date) last.entries.push(e)
@@ -50,11 +50,19 @@ const highlight = useHighlight(() => allReady.value)
 watch(highlight, async (id) => {
   if (!id || hasFilters.value || entries.value.some(e => e.id === id)) return
   try {
-    const e = await api.get<LogEntry>(`/api/log-entries/${id}`)
+    const e = await api.get<Entry>(`/api/entries/${id}`)
+    if (e.status !== 'done') return void navigateTo(`/now?highlight=${id}`, { replace: true }) // reopened since
     const days = Math.ceil((Date.parse(me.today) - Date.parse(e.date)) / 86_400_000)
     windows.value = Math.max(windows.value, Math.floor(days / 30) + 1)
   } catch { /* gone */ }
 }, { immediate: true })
+
+const editOpen = ref(false)
+const editId = ref<string | null>(null)
+function edit(e: Entry) {
+  editId.value = e.id
+  editOpen.value = true
+}
 </script>
 
 <template>
@@ -99,7 +107,7 @@ watch(highlight, async (id) => {
             <section v-for="g in groups" :key="g.date" class="py-2 border-b border-line last:border-0">
               <h2 class="meta font-semibold pt-2">{{ formatDay(g.date, me.today) }}</h2>
               <TransitionGroup tag="ul" name="fade">
-                <LogEntryRow v-for="e in g.entries" :key="data.rowKey(e.id)" :entry="e" :people="peopleById" />
+                <LogEntryRow v-for="e in g.entries" :key="data.rowKey(e.id)" :entry="e" :people="peopleById" @edit="edit(e)" />
               </TransitionGroup>
             </section>
             <div v-if="!filters.from && !filters.to" class="py-3 flex items-center justify-between gap-3 flex-wrap">
@@ -111,5 +119,6 @@ watch(highlight, async (id) => {
       </section>
       <LogStatsPanel class="hidden lg:block lg:sticky lg:top-4" />
     </div>
+    <EntryDialog v-if="editId" :key="editId" v-model:open="editOpen" :entry-id="editId" />
   </div>
 </template>

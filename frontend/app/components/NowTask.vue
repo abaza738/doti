@@ -2,15 +2,16 @@
 // The running task: one solid block, with its bead on the same line as the
 // day's others.
 import { DropdownMenuItem } from 'reka-ui'
-import type { Goal, Task } from '~/types'
+import type { Entry, Goal } from '~/types'
 import { formatDuration, formatSpent, formatTimer } from '~/utils/time'
 
-const props = defineProps<{ task: Task }>()
+const props = defineProps<{ task: Entry }>()
 const emit = defineEmits<{ edit: [] }>()
 const { activeSeconds } = useNow()
 const actions = useActions()
 const goals = useData().list<Goal>('goals')
 
+const people = usePeopleNames(() => props.task.personIds)
 const goal = computed(() => goals.items.find(g => g.id === props.task.goalId)?.title)
 const total = computed(() => props.task.totalSeconds + activeSeconds.value - props.task.todaySeconds)
 const estimate = computed(() => (props.task.estimateMin ?? 0) * 60)
@@ -23,13 +24,13 @@ const beside = computed(() => {
 
 const row = ref<HTMLElement>()
 keepRowFocus(row)
-const go = (to: Task['status']) => actions.transitionTask(props.task.id, to).catch(() => {})
+const go = (to: Entry['status']) => actions.transitionEntry(props.task.id, to).catch(() => {})
 const onKey = rowKeys({
   Space: () => go('open'),
   Enter: () => go('done'),
   p: () => go('parked'),
   e: () => emit('edit'),
-  x: () => actions.deleteTask(props.task.id).catch(() => {}),
+  x: () => actions.deleteEntry(props.task.id).catch(() => {}),
 })
 </script>
 
@@ -37,8 +38,8 @@ const onKey = rowKeys({
   <section :id="`item-${task.id}`" ref="row" data-row tabindex="-1" class="chrome slab" aria-label="Running task" @keydown="onKey">
     <div class="flex items-start gap-5">
       <div class="min-w-0 flex-1">
-        <h2 class="slab-title font-display font-semibold">{{ task.title }}</h2>
-        <p v-if="goal" class="meta mt-0.5">{{ goal }}</p>
+        <h2 class="slab-title font-display font-semibold line-clamp-4" :title="task.text.length > 160 ? task.text : undefined">{{ task.text }}</h2>
+        <p v-if="goal || people" class="meta mt-0.5">{{ [goal, people].filter(Boolean).join(' · ') }}</p>
       </div>
       <div class="shrink-0 text-right">
         <p class="spent font-display font-semibold" role="timer" aria-live="off" :title="formatTimer(activeSeconds)">{{ formatSpent(activeSeconds) }}</p>

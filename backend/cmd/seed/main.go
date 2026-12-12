@@ -57,7 +57,7 @@ func run() error {
 			return err
 		}
 	}
-	for _, t := range []string{"task_sessions", "clock_periods", "tasks", "wins", "goal_checkins", "goals", "commitments", "log_entries", "people", "weekly_reviews", "reminder_log"} {
+	for _, t := range []string{"work_sessions", "clock_periods", "wins", "entries", "goal_checkins", "goals", "commitments", "people", "weekly_reviews", "reminder_log"} {
 		if _, err := pool.Exec(ctx, "delete from "+t+" where user_id = $1", u.ID); err != nil {
 			return err
 		}
@@ -109,7 +109,7 @@ func run() error {
 			continue
 		}
 		for k := 0; k < 2 && len(entries) < 40; k++ {
-			id, err := q.CreateLogEntry(ctx, db.CreateLogEntryParams{UserID: u.ID, Date: date, Text: texts[i%len(texts)], Tags: tags[i%len(tags)]})
+			id, err := q.CreateEntry(ctx, db.CreateEntryParams{UserID: u.ID, Date: date, Text: texts[i%len(texts)], Tags: tags[i%len(tags)], Status: "done"})
 			if err != nil {
 				return err
 			}
@@ -118,7 +118,7 @@ func run() error {
 				who = []uuid.UUID{people[1]} // the 1:1 entries are with Priya
 			}
 			if i%3 != 2 {
-				if _, err := q.AddLogEntryPeople(ctx, db.AddLogEntryPeopleParams{LogEntryID: id, PersonIds: who, UserID: u.ID}); err != nil {
+				if _, err := q.AddEntryPeople(ctx, db.AddEntryPeopleParams{EntryID: id, PersonIds: who, UserID: u.ID}); err != nil {
 					return err
 				}
 			}
@@ -193,17 +193,17 @@ func run() error {
 		text := fmt.Sprintf("Win #%d: shipped an improvement", i+1)
 		if i < 5 {
 			entry = &entries[i*7]
-			le, err := q.GetLogEntry(ctx, db.GetLogEntryParams{ID: *entry, UserID: u.ID})
+			e, err := q.GetEntry(ctx, db.GetEntryParams{ID: *entry, UserID: u.ID})
 			if err != nil {
 				return err
 			}
-			text, date = le.Text, le.Date
+			text, date = e.Text, e.Date
 		}
 		var impact *string
 		if i%2 == 0 {
 			impact = s("Saved the team about two hours a week")
 		}
-		if _, err := q.CreateWin(ctx, db.CreateWinParams{UserID: u.ID, Text: text, Date: date, Impact: impact, GoalID: goal, LogEntryID: entry, Tags: []string{}}); err != nil {
+		if _, err := q.CreateWin(ctx, db.CreateWinParams{UserID: u.ID, Text: text, Date: date, Impact: impact, GoalID: goal, EntryID: entry, Tags: []string{}}); err != nil {
 			return err
 		}
 	}
@@ -221,7 +221,7 @@ func run() error {
 		return err
 	}
 	type task struct {
-		title   string
+		text    string
 		goal    *uuid.UUID
 		planned int
 		status  string
@@ -237,13 +237,13 @@ func run() error {
 		{"Prepare 1:1 notes for Sam", nil, 0, "open", [2]int{}, 0},
 		{"Fix the flaky sign-in test", &goals[1], 0, "open", [2]int{}, 0},
 	} {
-		id, err := q.CreateTask(ctx, db.CreateTaskParams{UserID: u.ID, Title: t.title, Tags: []string{}, GoalID: t.goal, PlannedFor: *d(t.planned)})
+		id, err := q.CreateEntry(ctx, db.CreateEntryParams{UserID: u.ID, Text: t.text, Tags: []string{}, GoalID: t.goal, Date: *d(t.planned), Status: "open"})
 		if err != nil {
 			return err
 		}
 		if t.mins > 0 {
 			start := at(-1, t.from[0], t.from[1])
-			if _, err := q.AddTaskSession(ctx, db.AddTaskSessionParams{UserID: u.ID, TaskID: id, StartedAt: start, EndedAt: start.Add(time.Duration(t.mins) * time.Minute)}); err != nil {
+			if _, err := q.AddWorkSession(ctx, db.AddWorkSessionParams{UserID: u.ID, EntryID: id, StartedAt: start, EndedAt: start.Add(time.Duration(t.mins) * time.Minute)}); err != nil {
 				return err
 			}
 		}
@@ -253,7 +253,7 @@ func run() error {
 				x := at(-1, t.from[0], t.from[1]).Add(time.Duration(t.mins) * time.Minute)
 				done = &x
 			}
-			if err := q.SetTaskState(ctx, db.SetTaskStateParams{Status: t.status, CompletedAt: done, PlannedFor: *d(t.planned), ID: id, UserID: u.ID}); err != nil {
+			if err := q.SetEntryState(ctx, db.SetEntryStateParams{Status: t.status, CompletedAt: done, Date: *d(t.planned), ID: id, UserID: u.ID}); err != nil {
 				return err
 			}
 		}

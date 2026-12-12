@@ -15,37 +15,38 @@ import (
 	"workledger/internal/db"
 )
 
+// exportVersion goes up when the file format changes; import takes only this one.
+const exportVersion = 2
+
 // ExportData is the export file format: one array per table.
 type ExportData struct {
-	Version        int                        `json:"version"`
-	ExportedAt     time.Time                  `json:"exportedAt"`
-	People         []db.ExportPeopleRow       `json:"people"`
-	LogEntries     []db.ExportLogEntriesRow   `json:"log_entries"`
-	LogEntryPeople []db.LogEntryPerson        `json:"log_entry_people"`
-	Commitments    []db.ExportCommitmentsRow  `json:"commitments"`
-	Goals          []db.ExportGoalsRow        `json:"goals"`
-	GoalCheckins   []db.ExportGoalCheckinsRow `json:"goal_checkins"`
-	Wins           []db.ExportWinsRow         `json:"wins"`
-	WeeklyReviews  []db.WeeklyReview          `json:"weekly_reviews"`
-	Tasks          []db.ExportTasksRow        `json:"tasks"`
-	TaskSessions   []db.ExportTaskSessionsRow `json:"task_sessions"`
-	ClockPeriods   []db.ExportClockPeriodsRow `json:"clock_periods"`
+	Version       int                        `json:"version"`
+	ExportedAt    time.Time                  `json:"exportedAt"`
+	People        []db.ExportPeopleRow       `json:"people"`
+	Commitments   []db.ExportCommitmentsRow  `json:"commitments"`
+	Goals         []db.ExportGoalsRow        `json:"goals"`
+	GoalCheckins  []db.ExportGoalCheckinsRow `json:"goal_checkins"`
+	Entries       []db.ExportEntriesRow      `json:"entries"`
+	EntryPeople   []db.EntryPerson           `json:"entry_people"`
+	Wins          []db.ExportWinsRow         `json:"wins"`
+	WeeklyReviews []db.WeeklyReview          `json:"weekly_reviews"`
+	WorkSessions  []db.ExportWorkSessionsRow `json:"work_sessions"`
+	ClockPeriods  []db.ExportClockPeriodsRow `json:"clock_periods"`
 }
 
 func (a *App) collectExport(ctx context.Context, uid uuid.UUID) (ExportData, error) {
-	d := ExportData{Version: 1, ExportedAt: a.now().UTC()}
+	d := ExportData{Version: exportVersion, ExportedAt: a.now().UTC()}
 	var err error
 	steps := []func() error{
 		func() error { d.People, err = a.q.ExportPeople(ctx, uid); return err },
-		func() error { d.LogEntries, err = a.q.ExportLogEntries(ctx, uid); return err },
-		func() error { d.LogEntryPeople, err = a.q.ExportLogEntryPeople(ctx, uid); return err },
+		func() error { d.Entries, err = a.q.ExportEntries(ctx, uid); return err },
+		func() error { d.EntryPeople, err = a.q.ExportEntryPeople(ctx, uid); return err },
 		func() error { d.Commitments, err = a.q.ExportCommitments(ctx, uid); return err },
 		func() error { d.Goals, err = a.q.ExportGoals(ctx, uid); return err },
 		func() error { d.GoalCheckins, err = a.q.ExportGoalCheckins(ctx, uid); return err },
 		func() error { d.Wins, err = a.q.ExportWins(ctx, uid); return err },
 		func() error { d.WeeklyReviews, err = a.q.ExportWeeklyReviews(ctx, uid); return err },
-		func() error { d.Tasks, err = a.q.ExportTasks(ctx, uid); return err },
-		func() error { d.TaskSessions, err = a.q.ExportTaskSessions(ctx, uid); return err },
+		func() error { d.WorkSessions, err = a.q.ExportWorkSessions(ctx, uid); return err },
 		func() error { d.ClockPeriods, err = a.q.ExportClockPeriods(ctx, uid); return err },
 	}
 	for _, s := range steps {
@@ -81,10 +82,10 @@ func (a *App) exportZIP(w http.ResponseWriter, r *http.Request) error {
 		name string
 		rows any
 	}{
-		{"people", d.People}, {"log_entries", d.LogEntries}, {"log_entry_people", d.LogEntryPeople},
+		{"people", d.People}, {"entries", d.Entries}, {"entry_people", d.EntryPeople},
 		{"commitments", d.Commitments}, {"goals", d.Goals}, {"goal_checkins", d.GoalCheckins},
 		{"wins", d.Wins}, {"weekly_reviews", d.WeeklyReviews},
-		{"tasks", d.Tasks}, {"task_sessions", d.TaskSessions}, {"clock_periods", d.ClockPeriods},
+		{"work_sessions", d.WorkSessions}, {"clock_periods", d.ClockPeriods},
 	}
 	for _, t := range tables {
 		f, err := zw.Create(t.name + ".csv")
@@ -148,7 +149,7 @@ type importPlan struct {
 
 // planImport assigns new ids and rewrites every link. Rows that point at
 // something missing from the file are dropped (join rows, commitments,
-// check-ins) or unlinked (a win's goal or log entry).
+// check-ins) or unlinked (a win's goal or entry).
 func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func() uuid.UUID) importPlan {
 	out := ExportData{Version: in.Version}
 	merged := map[uuid.UUID]bool{}
@@ -174,17 +175,6 @@ func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func()
 		byName[key] = p.ID
 		out.People = append(out.People, p)
 	}
-	for _, e := range in.LogEntries {
-		e.ID = remap(e.ID)
-		out.LogEntries = append(out.LogEntries, e)
-	}
-	for _, j := range in.LogEntryPeople {
-		le, ok1 := ids[j.LogEntryID]
-		p, ok2 := ids[j.PersonID]
-		if ok1 && ok2 {
-			out.LogEntryPeople = append(out.LogEntryPeople, db.LogEntryPerson{LogEntryID: le, PersonID: p})
-		}
-	}
 	for _, c := range in.Commitments {
 		p, ok := ids[c.PersonID]
 		if !ok {
@@ -207,40 +197,6 @@ func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func()
 		c.ID = remap(c.ID)
 		out.GoalCheckins = append(out.GoalCheckins, c)
 	}
-	linked := map[uuid.UUID]bool{}
-	for _, w := range in.Wins {
-		w.ID = remap(w.ID)
-		if w.GoalID != nil {
-			if g, ok := ids[*w.GoalID]; ok {
-				w.GoalID = &g
-			} else {
-				w.GoalID = nil
-			}
-		}
-		if w.LogEntryID != nil {
-			if le, ok := ids[*w.LogEntryID]; ok && !linked[le] {
-				w.LogEntryID = &le
-				linked[le] = true // at most one win per log entry
-			} else {
-				w.LogEntryID = nil
-			}
-		}
-		out.Wins = append(out.Wins, w)
-	}
-	for _, r := range in.WeeklyReviews {
-		r.ID = remap(r.ID)
-		out.WeeklyReviews = append(out.WeeklyReviews, r)
-	}
-	// Tasks: links to rows missing from the file clear. Nothing imports as
-	// running, so an import never adds a second running timer: what ran during
-	// the export ends at the export.
-	endAt := func(start time.Time) *time.Time {
-		end := in.ExportedAt
-		if end.Before(start) {
-			end = start
-		}
-		return &end
-	}
 	opt := func(id *uuid.UUID) *uuid.UUID {
 		if id == nil {
 			return nil
@@ -250,32 +206,54 @@ func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func()
 		}
 		return nil
 	}
-	fromTask := map[uuid.UUID]bool{}
-	for _, t := range in.Tasks {
-		t.ID = remap(t.ID)
-		t.GoalID, t.CommitmentID, t.LogEntryID = opt(t.GoalID), opt(t.CommitmentID), opt(t.LogEntryID)
-		if t.LogEntryID != nil {
-			if fromTask[*t.LogEntryID] {
-				t.LogEntryID = nil
+	for _, e := range in.Entries {
+		e.ID, e.GoalID, e.CommitmentID = remap(e.ID), opt(e.GoalID), opt(e.CommitmentID)
+		if e.Status == "active" { // an import never adds a second running timer
+			e.Status = "open"
+		}
+		out.Entries = append(out.Entries, e)
+	}
+	for _, j := range in.EntryPeople {
+		e, ok1 := ids[j.EntryID]
+		p, ok2 := ids[j.PersonID]
+		if ok1 && ok2 {
+			out.EntryPeople = append(out.EntryPeople, db.EntryPerson{EntryID: e, PersonID: p})
+		}
+	}
+	linked := map[uuid.UUID]bool{}
+	for _, w := range in.Wins {
+		w.ID, w.GoalID, w.EntryID = remap(w.ID), opt(w.GoalID), opt(w.EntryID)
+		if w.EntryID != nil {
+			if linked[*w.EntryID] {
+				w.EntryID = nil
 			} else {
-				fromTask[*t.LogEntryID] = true // at most one task per log entry
+				linked[*w.EntryID] = true // at most one win per entry
 			}
 		}
-		if t.Status == "active" {
-			t.Status = "open"
-		}
-		out.Tasks = append(out.Tasks, t)
+		out.Wins = append(out.Wins, w)
 	}
-	for _, s := range in.TaskSessions {
-		tid, ok := ids[s.TaskID]
+	for _, r := range in.WeeklyReviews {
+		r.ID = remap(r.ID)
+		out.WeeklyReviews = append(out.WeeklyReviews, r)
+	}
+	// What ran during the export ends at the export.
+	endAt := func(start time.Time) *time.Time {
+		end := in.ExportedAt
+		if end.Before(start) {
+			end = start
+		}
+		return &end
+	}
+	for _, s := range in.WorkSessions {
+		eid, ok := ids[s.EntryID]
 		if !ok {
 			continue
 		}
-		s.ID, s.TaskID = remap(s.ID), tid
+		s.ID, s.EntryID = remap(s.ID), eid
 		if s.EndedAt == nil {
 			s.EndedAt = endAt(s.StartedAt)
 		}
-		out.TaskSessions = append(out.TaskSessions, s)
+		out.WorkSessions = append(out.WorkSessions, s)
 	}
 	for _, c := range in.ClockPeriods {
 		c.ID = remap(c.ID)
@@ -290,18 +268,17 @@ func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func()
 func (p importPlan) counts(mergedFromFile int) map[string]any {
 	d := p.data
 	return map[string]any{
-		"people":           len(d.People),
-		"peopleMerged":     mergedFromFile,
-		"log_entries":      len(d.LogEntries),
-		"log_entry_people": len(d.LogEntryPeople),
-		"commitments":      len(d.Commitments),
-		"goals":            len(d.Goals),
-		"goal_checkins":    len(d.GoalCheckins),
-		"wins":             len(d.Wins),
-		"weekly_reviews":   len(d.WeeklyReviews),
-		"tasks":            len(d.Tasks),
-		"task_sessions":    len(d.TaskSessions),
-		"clock_periods":    len(d.ClockPeriods),
+		"people":         len(d.People),
+		"peopleMerged":   mergedFromFile,
+		"entries":        len(d.Entries),
+		"entry_people":   len(d.EntryPeople),
+		"commitments":    len(d.Commitments),
+		"goals":          len(d.Goals),
+		"goal_checkins":  len(d.GoalCheckins),
+		"wins":           len(d.Wins),
+		"weekly_reviews": len(d.WeeklyReviews),
+		"work_sessions":  len(d.WorkSessions),
+		"clock_periods":  len(d.ClockPeriods),
 	}
 }
 
@@ -322,10 +299,13 @@ func validateImport(d ExportData) error {
 			return fail("people", i, err)
 		}
 	}
-	for i, e := range d.LogEntries {
-		in := logInput{Date: e.Date, Text: e.Text, Tags: e.Tags}
+	for i, e := range d.Entries {
+		in := entryInput{Date: e.Date, Text: e.Text, Notes: e.Notes, Tags: e.Tags, EstimateMin: e.EstimateMin}
 		if err := in.validate(); err != nil {
-			return fail("log_entries", i, err)
+			return fail("entries", i, err)
+		}
+		if _, ok := transitions[e.Status]; !ok {
+			return fail("entries", i, errField("status", "Invalid value"))
 		}
 	}
 	for i, c := range d.Commitments {
@@ -357,18 +337,9 @@ func validateImport(d ExportData) error {
 			return fail("weekly_reviews", i, errField("weekStart", "Required"))
 		}
 	}
-	for i, t := range d.Tasks {
-		in := taskInput{Title: t.Title, Notes: t.Notes, Tags: t.Tags, EstimateMin: t.EstimateMin}
-		if err := in.validate(); err != nil {
-			return fail("tasks", i, err)
-		}
-		if _, ok := transitions[t.Status]; !ok || t.PlannedFor.IsZero() {
-			return fail("tasks", i, errField("status", "Invalid value"))
-		}
-	}
-	for i, s := range d.TaskSessions {
+	for i, s := range d.WorkSessions {
 		if s.StartedAt.IsZero() || (s.EndedAt != nil && s.EndedAt.Before(s.StartedAt)) {
-			return fail("task_sessions", i, errField("endedAt", "Invalid value"))
+			return fail("work_sessions", i, errField("endedAt", "Invalid value"))
 		}
 	}
 	for i, c := range d.ClockPeriods {
@@ -384,7 +355,7 @@ func (a *App) importData(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	if in.Version != 1 {
+	if in.Version != exportVersion {
 		return errBadRequest("This file is not a Work Ledger export.")
 	}
 	if err := validateImport(in); err != nil {
@@ -412,16 +383,6 @@ func (a *App) importData(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		for _, e := range d.LogEntries {
-			if err := q.ImportLogEntry(ctx, db.ImportLogEntryParams{ID: e.ID, UserID: uid, Date: e.Date, Text: e.Text, Tags: nonNil(e.Tags), CreatedAt: orNow(e.CreatedAt)}); err != nil {
-				return err
-			}
-		}
-		for _, j := range d.LogEntryPeople {
-			if err := q.ImportLogEntryPerson(ctx, db.ImportLogEntryPersonParams(j)); err != nil {
-				return err
-			}
-		}
 		for _, c := range d.Commitments {
 			if err := q.ImportCommitment(ctx, db.ImportCommitmentParams{ID: c.ID, UserID: uid, PersonID: c.PersonID, Direction: c.Direction, Text: c.Text,
 				DueDate: c.DueDate, Status: c.Status, CompletedAt: c.CompletedAt, Source: c.Source, Notes: c.Notes, CreatedAt: orNow(c.CreatedAt)}); err != nil {
@@ -443,21 +404,26 @@ func (a *App) importData(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		for _, e := range d.Entries {
+			if err := q.ImportEntry(ctx, db.ImportEntryParams{ID: e.ID, UserID: uid, Date: e.Date, Text: e.Text, Notes: e.Notes, Tags: nonNil(e.Tags),
+				GoalID: e.GoalID, CommitmentID: e.CommitmentID, EstimateMin: e.EstimateMin, Status: e.Status, ParkUntil: e.ParkUntil,
+				SortOrder: e.SortOrder, CompletedAt: e.CompletedAt, CreatedAt: orNow(e.CreatedAt)}); err != nil {
+				return err
+			}
+		}
+		for _, j := range d.EntryPeople {
+			if err := q.ImportEntryPerson(ctx, db.ImportEntryPersonParams(j)); err != nil {
+				return err
+			}
+		}
 		for _, wn := range d.Wins {
 			if err := q.ImportWin(ctx, db.ImportWinParams{ID: wn.ID, UserID: uid, Text: wn.Text, Date: wn.Date, Impact: wn.Impact, GoalID: wn.GoalID,
-				LogEntryID: wn.LogEntryID, Tags: nonNil(wn.Tags), CreatedAt: orNow(wn.CreatedAt)}); err != nil {
+				EntryID: wn.EntryID, Tags: nonNil(wn.Tags), CreatedAt: orNow(wn.CreatedAt)}); err != nil {
 				return err
 			}
 		}
-		for _, t := range d.Tasks {
-			if err := q.ImportTask(ctx, db.ImportTaskParams{ID: t.ID, UserID: uid, Title: t.Title, Notes: t.Notes, Tags: nonNil(t.Tags), GoalID: t.GoalID,
-				CommitmentID: t.CommitmentID, LogEntryID: t.LogEntryID, EstimateMin: t.EstimateMin, Status: t.Status, PlannedFor: t.PlannedFor,
-				ParkUntil: t.ParkUntil, SortOrder: t.SortOrder, CompletedAt: t.CompletedAt, CreatedAt: orNow(t.CreatedAt)}); err != nil {
-				return err
-			}
-		}
-		for _, s := range d.TaskSessions {
-			if err := q.ImportTaskSession(ctx, db.ImportTaskSessionParams{ID: s.ID, UserID: uid, TaskID: s.TaskID, StartedAt: s.StartedAt,
+		for _, s := range d.WorkSessions {
+			if err := q.ImportWorkSession(ctx, db.ImportWorkSessionParams{ID: s.ID, UserID: uid, EntryID: s.EntryID, StartedAt: s.StartedAt,
 				EndedAt: s.EndedAt, CreatedAt: orNow(s.CreatedAt)}); err != nil {
 				return err
 			}
@@ -478,7 +444,7 @@ func (a *App) importData(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	for _, res := range []string{"people", "log-entries", "commitments", "goals", "wins", "weekly-reviews", "tasks", "clock"} {
+	for _, res := range []string{"people", "entries", "commitments", "goals", "wins", "weekly-reviews", "clock"} {
 		a.publish(r, res, uid)
 	}
 	return ok(w, map[string]any{"dryRun": false, "counts": counts})

@@ -31,7 +31,7 @@ async function stopped() {
   const a = active.value
   const at = a?.runningSince && atOnOrAfter(a.runningSince, stopAt.value)
   if (!a || !at) return
-  await actions.transitionTask(a.id, 'open', { at }).catch(() => {})
+  await actions.transitionEntry(a.id, 'open', { at }).catch(() => {})
   stopping.value = false
 }
 function openStop() {
@@ -52,7 +52,7 @@ function openStop() {
       <p v-if="clockError" class="field-error w-full">{{ clockError }}</p>
     </form>
     <div v-if="longRun && active" role="alert" class="card card-notice p-3 flex flex-wrap items-center gap-2">
-      <p class="flex-1 min-w-[200px] font-medium">Still on "{{ active.title }}"? Running {{ formatDuration(sessionSeconds) }}.</p>
+      <p class="flex-1 min-w-[200px] font-medium">Still on "{{ active.text }}"? Running {{ formatDuration(sessionSeconds) }}.</p>
       <form v-if="stopping" class="flex gap-2" @submit.prevent="stopped">
         <label class="sr-only" for="long-run-at">Stopped at</label>
         <input id="long-run-at" v-model="stopAt" type="time" class="field w-[120px]" required>

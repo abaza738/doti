@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { check, commitmentSchema, logEntrySchema, tagsSchema, winSchema, deleteAccountSchema } from '~/utils/schemas'
+import { check, commitmentSchema, entrySchema, tagsSchema, winSchema, deleteAccountSchema } from '~/utils/schemas'
 
 describe('schemas', () => {
   it('trims and requires text', () => {
-    const r = check(logEntrySchema, { date: '2026-12-11', text: '   ' })
+    const r = check(entrySchema, { date: '2026-12-11', text: '   ' })
     expect(r).toEqual({ ok: false, errors: { text: 'Required' } })
-    const ok = check(logEntrySchema, { date: '2026-12-11', text: ' Shipped ' })
+    const ok = check(entrySchema, { date: '2026-12-11', text: ' Shipped ' })
     expect(ok.ok && ok.data.text).toBe('Shipped')
   })
 
   it('caps lengths like the API', () => {
-    const r = check(logEntrySchema, { date: '2026-12-11', text: 'x'.repeat(1001) })
+    const r = check(entrySchema, { date: '2026-12-11', text: 'x'.repeat(1001) })
     expect(!r.ok && r.errors.text).toBe('Must be 1000 characters or fewer')
   })
 

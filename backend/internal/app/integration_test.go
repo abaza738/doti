@@ -224,7 +224,7 @@ func TestAuthAndCSRF(t *testing.T) {
 func TestLogWinGoalFlow(t *testing.T) {
 	c := newUser(t)
 	sam := c.must(201, "POST", "/api/people", map[string]any{"name": "Sam"})
-	entry := c.must(201, "POST", "/api/log-entries", map[string]any{
+	entry := c.must(201, "POST", "/api/entries", map[string]any{
 		"date": today(), "text": " Reviewed Sam's PR ", "tags": []string{"review", "review", " deploy"}, "personIds": []any{sam["id"]},
 	})
 	if entry["text"] != "Reviewed Sam's PR" || len(entry["tags"].([]any)) != 2 || entry["personIds"].([]any)[0] != sam["id"] || entry["winId"] != nil {
@@ -232,25 +232,25 @@ func TestLogWinGoalFlow(t *testing.T) {
 	}
 	id := entry["id"].(string)
 	goal := c.must(201, "POST", "/api/goals", map[string]any{"title": "Ship it"})
-	win := c.must(201, "POST", "/api/log-entries/"+id+"/win", map[string]any{"goalId": goal["id"], "impact": "Faster deploys"})
-	if win["logEntryId"] != id || win["goalId"] != goal["id"] || win["text"] != "Reviewed Sam's PR" {
+	win := c.must(201, "POST", "/api/entries/"+id+"/win", map[string]any{"goalId": goal["id"], "impact": "Faster deploys"})
+	if win["entryId"] != id || win["goalId"] != goal["id"] || win["text"] != "Reviewed Sam's PR" {
 		t.Fatalf("win: %v", win)
 	}
-	c.must(409, "POST", "/api/log-entries/"+id+"/win", nil)
-	if got := c.must(200, "GET", "/api/log-entries/"+id, nil); got["winId"] != win["id"] {
+	c.must(409, "POST", "/api/entries/"+id+"/win", nil)
+	if got := c.must(200, "GET", "/api/entries/"+id, nil); got["winId"] != win["id"] {
 		t.Fatal("entry should show saved as win")
 	}
 	if g := c.must(200, "GET", "/api/goals/"+goal["id"].(string), nil); g["winCount"] != 1.0 {
 		t.Fatalf("goal win count: %v", g)
 	}
 	// filters
-	if n := len(items(c.must(200, "GET", "/api/log-entries?tag=deploy", nil))); n != 1 {
+	if n := len(items(c.must(200, "GET", "/api/entries?tag=deploy", nil))); n != 1 {
 		t.Fatalf("tag filter: %d", n)
 	}
-	if n := len(items(c.must(200, "GET", "/api/log-entries?person="+sam["id"].(string), nil))); n != 1 {
+	if n := len(items(c.must(200, "GET", "/api/entries?person="+sam["id"].(string), nil))); n != 1 {
 		t.Fatalf("person filter: %d", n)
 	}
-	if n := len(items(c.must(200, "GET", "/api/log-entries?to=2000-01-01", nil))); n != 0 {
+	if n := len(items(c.must(200, "GET", "/api/entries?to=2000-01-01", nil))); n != 0 {
 		t.Fatalf("date filter: %d", n)
 	}
 	if n := len(items(c.must(200, "GET", "/api/wins?goal="+goal["id"].(string), nil))); n != 1 {
@@ -261,11 +261,11 @@ func TestLogWinGoalFlow(t *testing.T) {
 	}
 	// deleting the win brings back "Save as win"; undo brings it back
 	c.must(204, "DELETE", "/api/wins/"+win["id"].(string), nil)
-	if got := c.must(200, "GET", "/api/log-entries/"+id, nil); got["winId"] != nil {
+	if got := c.must(200, "GET", "/api/entries/"+id, nil); got["winId"] != nil {
 		t.Fatal("deleted win should clear saved flag")
 	}
 	c.must(204, "POST", "/api/wins/"+win["id"].(string)+"/restore", nil)
-	if got := c.must(200, "GET", "/api/log-entries/"+id, nil); got["winId"] != win["id"] {
+	if got := c.must(200, "GET", "/api/entries/"+id, nil); got["winId"] != win["id"] {
 		t.Fatal("restored win should set saved flag")
 	}
 	// delete a goal: wins unlink; restore relinks with check-ins
@@ -283,21 +283,21 @@ func TestLogWinGoalFlow(t *testing.T) {
 		t.Fatal("win should relink")
 	}
 	// edit entry: people and text, validation
-	c.must(400, "PATCH", "/api/log-entries/"+id, map[string]any{"text": "  "})
-	upd := c.must(200, "PATCH", "/api/log-entries/"+id, map[string]any{"personIds": []any{}})
+	c.must(400, "PATCH", "/api/entries/"+id, map[string]any{"text": "  "})
+	upd := c.must(200, "PATCH", "/api/entries/"+id, map[string]any{"personIds": []any{}})
 	if len(upd["personIds"].([]any)) != 0 || upd["text"] != "Reviewed Sam's PR" {
 		t.Fatalf("patch: %v", upd)
 	}
-	c.must(400, "PATCH", "/api/log-entries/"+id, map[string]any{"personIds": []any{uuid.NewString()}})
+	c.must(400, "PATCH", "/api/entries/"+id, map[string]any{"personIds": []any{uuid.NewString()}})
 	// delete + restore keeps id and links
-	c.must(204, "DELETE", "/api/log-entries/"+id, nil)
-	c.must(404, "GET", "/api/log-entries/"+id, nil)
-	if w := c.must(200, "GET", "/api/wins/"+win["id"].(string), nil); w["logEntryId"] != nil {
+	c.must(204, "DELETE", "/api/entries/"+id, nil)
+	c.must(404, "GET", "/api/entries/"+id, nil)
+	if w := c.must(200, "GET", "/api/wins/"+win["id"].(string), nil); w["entryId"] != nil {
 		t.Fatal("win should hide deleted entry link")
 	}
-	c.must(204, "POST", "/api/log-entries/"+id+"/restore", nil)
-	c.must(404, "POST", "/api/log-entries/"+id+"/restore", nil)
-	if got := c.must(200, "GET", "/api/log-entries/"+id, nil); got["winId"] != win["id"] {
+	c.must(204, "POST", "/api/entries/"+id+"/restore", nil)
+	c.must(404, "POST", "/api/entries/"+id+"/restore", nil)
+	if got := c.must(200, "GET", "/api/entries/"+id, nil); got["winId"] != win["id"] {
 		t.Fatal("restore lost the link")
 	}
 	// stats
@@ -355,7 +355,7 @@ func TestPeopleAndCommitments(t *testing.T) {
 		t.Fatalf("direction: %d", n)
 	}
 	// 1:1 prep
-	c.must(201, "POST", "/api/log-entries", map[string]any{"date": today(), "text": "Paired on API", "personIds": []any{ann["id"]}})
+	c.must(201, "POST", "/api/entries", map[string]any{"date": today(), "text": "Paired on API", "personIds": []any{ann["id"]}})
 	prep := c.must(200, "GET", "/api/people/"+ann["id"].(string)+"/one-on-one", nil)
 	if len(prep["iOwe"].([]any)) != 1 || len(prep["theyOwe"].([]any)) != 1 || len(prep["logEntries"].([]any)) != 1 {
 		t.Fatalf("prep: %v", prep)
@@ -412,7 +412,7 @@ func TestCheckinUpsert(t *testing.T) {
 func TestIsolationBetweenUsers(t *testing.T) {
 	a, b := newUser(t), newUser(t)
 	p := a.must(201, "POST", "/api/people", map[string]any{"name": "Pat"})
-	e := a.must(201, "POST", "/api/log-entries", map[string]any{"date": today(), "text": "secret", "personIds": []any{p["id"]}})
+	e := a.must(201, "POST", "/api/entries", map[string]any{"date": today(), "text": "secret", "personIds": []any{p["id"]}})
 	cm := a.must(201, "POST", "/api/commitments", map[string]any{"personId": p["id"], "text": "secret"})
 	g := a.must(201, "POST", "/api/goals", map[string]any{"title": "secret"})
 	ci := a.must(201, "POST", "/api/goals/"+g["id"].(string)+"/checkins", map[string]any{"text": "secret"})
@@ -420,7 +420,7 @@ func TestIsolationBetweenUsers(t *testing.T) {
 	rv := a.must(201, "POST", "/api/weekly-reviews", map[string]any{"weekStart": dates.WeekStart(dates.MustParse(today()), 1).String()})
 
 	paths := []string{
-		"/api/people/" + p["id"].(string), "/api/log-entries/" + e["id"].(string), "/api/commitments/" + cm["id"].(string),
+		"/api/people/" + p["id"].(string), "/api/entries/" + e["id"].(string), "/api/commitments/" + cm["id"].(string),
 		"/api/goals/" + g["id"].(string), "/api/goals/" + g["id"].(string) + "/checkins/" + ci["id"].(string),
 		"/api/wins/" + w["id"].(string), "/api/weekly-reviews/" + rv["id"].(string),
 	}
@@ -433,12 +433,12 @@ func TestIsolationBetweenUsers(t *testing.T) {
 	b.must(404, "GET", "/api/goals/"+g["id"].(string)+"/checkins", nil)
 	b.must(404, "POST", "/api/goals/"+g["id"].(string)+"/checkins", map[string]any{"text": "x"})
 	b.must(404, "GET", "/api/people/"+p["id"].(string)+"/one-on-one", nil)
-	b.must(404, "POST", "/api/log-entries/"+e["id"].(string)+"/win", nil)
+	b.must(404, "POST", "/api/entries/"+e["id"].(string)+"/win", nil)
 	b.must(400, "POST", "/api/commitments", map[string]any{"personId": p["id"], "text": "x"})
 	b.must(400, "POST", "/api/wins", map[string]any{"text": "x", "date": today(), "goalId": g["id"]})
-	b.must(400, "POST", "/api/log-entries", map[string]any{"text": "x", "date": today(), "personIds": []any{p["id"]}})
+	b.must(400, "POST", "/api/entries", map[string]any{"text": "x", "date": today(), "personIds": []any{p["id"]}})
 	b.must(204, "POST", "/api/goals/reorder", map[string]any{"ids": []any{g["id"]}}) // no-op for others' ids
-	for _, list := range []string{"/api/people", "/api/log-entries", "/api/commitments", "/api/goals", "/api/wins", "/api/weekly-reviews"} {
+	for _, list := range []string{"/api/people", "/api/entries", "/api/commitments", "/api/goals", "/api/wins", "/api/weekly-reviews"} {
 		if n := len(items(b.must(200, "GET", list, nil))); n != 0 {
 			t.Fatalf("%s leaked %d rows", list, n)
 		}
@@ -459,13 +459,13 @@ func TestIsolationBetweenUsers(t *testing.T) {
 func TestSearchAndPagination(t *testing.T) {
 	c := newUser(t)
 	p := c.must(201, "POST", "/api/people", map[string]any{"name": "Jordan", "notes": "prefers Slack"})
-	c.must(201, "POST", "/api/log-entries", map[string]any{"date": today(), "text": "Unblocked the deploy pipeline"})
+	c.must(201, "POST", "/api/entries", map[string]any{"date": today(), "text": "Unblocked the deploy pipeline"})
 	c.must(201, "POST", "/api/commitments", map[string]any{"personId": p["id"], "text": "Deploy checklist"})
 	g := c.must(201, "POST", "/api/goals", map[string]any{"title": "Faster deploys"})
 	c.must(201, "POST", "/api/goals/"+g["id"].(string)+"/checkins", map[string]any{"text": "Deploys down to 5 min"})
 	c.must(201, "POST", "/api/wins", map[string]any{"text": "New pipeline", "impact": "deploys 3x faster", "date": today()})
 	res := c.must(200, "GET", "/api/search?q=depl", nil)
-	for _, k := range []string{"logEntries", "commitments", "goals", "checkins", "wins"} {
+	for _, k := range []string{"entries", "commitments", "goals", "checkins", "wins"} {
 		if len(res[k].([]any)) != 1 {
 			t.Fatalf("search %s: %v", k, res[k])
 		}
@@ -474,17 +474,17 @@ func TestSearchAndPagination(t *testing.T) {
 		t.Fatal("people search by notes")
 	}
 	for i := 0; i < 5; i++ {
-		c.must(201, "POST", "/api/log-entries", map[string]any{"date": today(), "text": fmt.Sprintf("entry %d", i)})
+		c.must(201, "POST", "/api/entries", map[string]any{"date": today(), "text": fmt.Sprintf("entry %d", i)})
 	}
-	first := c.must(200, "GET", "/api/log-entries?limit=4", nil)
+	first := c.must(200, "GET", "/api/entries?limit=4", nil)
 	if len(items(first)) != 4 || first["nextCursor"] == nil {
 		t.Fatalf("page 1: %v", first)
 	}
-	second := c.must(200, "GET", "/api/log-entries?limit=4&cursor="+first["nextCursor"].(string), nil)
+	second := c.must(200, "GET", "/api/entries?limit=4&cursor="+first["nextCursor"].(string), nil)
 	if len(items(second)) != 2 || second["nextCursor"] != nil {
 		t.Fatalf("page 2: %v", second)
 	}
-	c.must(400, "GET", "/api/log-entries?limit=500", nil)
+	c.must(400, "GET", "/api/entries?limit=500", nil)
 }
 
 func TestWeeklyReview(t *testing.T) {
@@ -498,7 +498,7 @@ func TestWeeklyReview(t *testing.T) {
 	cm := c.must(201, "POST", "/api/commitments", map[string]any{"personId": p["id"], "text": "Draft plan"})
 	c.must(201, "POST", "/api/commitments", map[string]any{"personId": p["id"], "text": "Feedback", "direction": "they_owe"})
 	c.must(200, "PATCH", "/api/commitments/"+cm["id"].(string), map[string]any{"status": "done"})
-	c.must(201, "POST", "/api/log-entries", map[string]any{"date": today(), "text": "Worked"})
+	c.must(201, "POST", "/api/entries", map[string]any{"date": today(), "text": "Worked"})
 	c.must(201, "POST", "/api/wins", map[string]any{"text": "Won", "date": today()})
 	cur = c.must(200, "GET", "/api/review/current", nil)
 	if len(cur["theyOwe"].([]any)) != 1 || len(cur["iOwe"].([]any)) != 0 || len(cur["commitmentsCreated"].([]any)) != 2 || len(cur["logEntries"].([]any)) != 1 {
@@ -528,16 +528,16 @@ func TestWeeklyReview(t *testing.T) {
 func TestExportImport(t *testing.T) {
 	a := newUser(t)
 	p := a.must(201, "POST", "/api/people", map[string]any{"name": "Kim"})
-	e := a.must(201, "POST", "/api/log-entries", map[string]any{"date": today(), "text": "Did a thing", "personIds": []any{p["id"]}, "tags": []string{"x"}})
+	e := a.must(201, "POST", "/api/entries", map[string]any{"date": today(), "text": "Did a thing", "personIds": []any{p["id"]}, "tags": []string{"x"}})
 	g := a.must(201, "POST", "/api/goals", map[string]any{"title": "Goal"})
 	a.must(201, "POST", "/api/goals/"+g["id"].(string)+"/checkins", map[string]any{"text": "progress"})
-	a.must(201, "POST", "/api/log-entries/"+e["id"].(string)+"/win", map[string]any{"goalId": g["id"]})
+	a.must(201, "POST", "/api/entries/"+e["id"].(string)+"/win", map[string]any{"goalId": g["id"]})
 	a.must(201, "POST", "/api/commitments", map[string]any{"personId": p["id"], "text": "Owe"})
 	var export map[string]any
 	if code := a.call("GET", "/api/export.json", nil, &export); code != 200 {
 		t.Fatal("export failed")
 	}
-	if len(export["people"].([]any)) != 1 || len(export["log_entry_people"].([]any)) != 1 {
+	if len(export["people"].([]any)) != 1 || len(export["entry_people"].([]any)) != 1 {
 		t.Fatalf("export: %v", export)
 	}
 	req, _ := http.NewRequest("GET", srv.URL+"/api/export.zip", nil)
@@ -554,11 +554,11 @@ func TestExportImport(t *testing.T) {
 	if counts["people"] != 0.0 || counts["peopleMerged"] != 1.0 || counts["wins"] != 1.0 {
 		t.Fatalf("dry run: %v", counts)
 	}
-	if n := len(items(b.must(200, "GET", "/api/log-entries", nil))); n != 0 {
+	if n := len(items(b.must(200, "GET", "/api/entries", nil))); n != 0 {
 		t.Fatal("dry run wrote data")
 	}
 	b.must(200, "POST", "/api/import", export)
-	entries := items(b.must(200, "GET", "/api/log-entries", nil))
+	entries := items(b.must(200, "GET", "/api/entries", nil))
 	if len(entries) != 1 {
 		t.Fatal("import missing entries")
 	}
@@ -574,7 +574,7 @@ func TestExportImport(t *testing.T) {
 	if goals[0].(map[string]any)["winCount"] != 1.0 || len(goals[0].(map[string]any)["checkins"].([]any)) != 1 {
 		t.Fatalf("imported goal: %v", goals)
 	}
-	b.must(400, "POST", "/api/import", map[string]any{"version": 2})
+	b.must(400, "POST", "/api/import", map[string]any{"version": 1})
 
 	// delete account
 	b.must(400, "DELETE", "/api/me", map[string]any{"confirm": "nope"})
@@ -656,7 +656,7 @@ func TestMiscEndpoints(t *testing.T) {
 		t.Fatal("openapi")
 	}
 	c.must(404, "GET", "/api/nope", nil)
-	c.must(404, "GET", "/api/log-entries/not-a-uuid", nil)
+	c.must(404, "GET", "/api/entries/not-a-uuid", nil)
 	c.must(204, "POST", "/api/me/test-email", nil)
 	c.must(404, "GET", "/auth/unknown/start", nil)
 

@@ -6,7 +6,7 @@ import { oneOnOneText } from '~/utils/copy'
 const props = defineProps<{ personId: string }>()
 const open = defineModel<boolean>('open', { required: true })
 const me = useMe()
-const prep = useData().query<OneOnOne>(`/api/people/${props.personId}/one-on-one`, {}, ['commitments', 'log-entries', 'people'])
+const prep = useData().query<OneOnOne>(`/api/people/${props.personId}/one-on-one`, {}, ['commitments', 'entries', 'people'])
 const text = () => {
   const d = prep.data!
   return oneOnOneText({ name: d.person.name, date: d.today, iOwe: d.iOwe, theyOwe: d.theyOwe, entries: d.logEntries })

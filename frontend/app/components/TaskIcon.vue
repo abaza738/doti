@@ -8,6 +8,7 @@ const paths = {
   edit: 'M3 13l.7-3L10.5 3.2l2.3 2.3L6 12.3z',
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   plus: 'M8 3v10M3 8h10',
+  trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5',
 }
 </script>
 

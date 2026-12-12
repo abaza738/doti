@@ -37,15 +37,15 @@ export function utcDay(offset = 0) {
 /** Something of every kind on the Now page: done, running, queued, left over, parked. */
 export async function fillNow(context: BrowserContext) {
   const add = async (data: object) => {
-    const r = await context.request.post(`${API}/api/tasks`, { headers, data })
+    const r = await context.request.post(`${API}/api/entries`, { headers, data })
     expect(r.status(), await r.text()).toBe(201)
     return (await r.json()).id as string
   }
   const to = async (id: string, data: object) =>
-    expect((await context.request.post(`${API}/api/tasks/${id}/transition`, { headers, data })).status()).toBe(200)
-  for (let i = 1; i <= 6; i++) await to(await add({ title: `Finished task number ${i}` }), { to: 'done' })
-  await add({ title: 'Draft the release_notes_for_an_unreasonably_long_identifier_that_should_wrap', start: true, estimateMin: 60 })
-  await add({ title: 'Review the pull request that changes how pages are counted', estimateMin: 45 })
-  await add({ title: 'Reply to the questionnaire', plannedFor: utcDay(-1) })
-  for (let i = 1; i <= 8; i++) await to(await add({ title: `Parked task number ${i}` }), { to: 'parked' })
+    expect((await context.request.post(`${API}/api/entries/${id}/transition`, { headers, data })).status()).toBe(200)
+  for (let i = 1; i <= 6; i++) await to(await add({ text: `Finished task number ${i}`, status: 'open' }), { to: 'done' })
+  await add({ text: 'Draft the release_notes_for_an_unreasonably_long_identifier_that_should_wrap', status: 'active', estimateMin: 60 })
+  await add({ text: 'Review the pull request that changes how pages are counted', estimateMin: 45, status: 'open' })
+  await add({ text: 'Reply to the questionnaire', date: utcDay(-1), status: 'open' })
+  for (let i = 1; i <= 8; i++) await to(await add({ text: `Parked task number ${i}`, status: 'open' }), { to: 'parked' })
 }

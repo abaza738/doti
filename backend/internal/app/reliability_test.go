@@ -58,7 +58,7 @@ func TestConcurrentStarts(t *testing.T) {
 	c := newUser(t)
 	ids := []string{}
 	for _, n := range []string{"a", "b", "c", "d"} {
-		ids = append(ids, c.must(201, "POST", "/api/tasks", map[string]any{"title": n})["id"].(string))
+		ids = append(ids, c.must(201, "POST", "/api/entries", map[string]any{"text": n, "status": "open"})["id"].(string))
 	}
 	for round := range 10 {
 		var mu sync.Mutex
@@ -66,7 +66,7 @@ func TestConcurrentStarts(t *testing.T) {
 		fns := []func(){}
 		for _, id := range ids {
 			fns = append(fns, func() {
-				code := c.call("POST", "/api/tasks/"+id+"/transition", map[string]any{"to": "active"}, nil)
+				code := c.call("POST", "/api/entries/"+id+"/transition", map[string]any{"to": "active"}, nil)
 				mu.Lock()
 				codes = append(codes, code)
 				mu.Unlock()
@@ -89,30 +89,30 @@ func TestConcurrentStarts(t *testing.T) {
 // Time on a deleted task must not block re-adding it elsewhere, and undo brings it back.
 func TestDeletedTaskFreesItsTime(t *testing.T) {
 	c := newUser(t)
-	a := c.must(201, "POST", "/api/tasks", map[string]any{"title": "wrong one"})["id"].(string)
-	b := c.must(201, "POST", "/api/tasks", map[string]any{"title": "right one"})["id"].(string)
+	a := c.must(201, "POST", "/api/entries", map[string]any{"text": "wrong one", "status": "open"})["id"].(string)
+	b := c.must(201, "POST", "/api/entries", map[string]any{"text": "right one", "status": "open"})["id"].(string)
 	span := map[string]any{"startedAt": "2026-12-01T09:00:00Z", "endedAt": "2026-12-01T10:00:00Z"}
-	c.must(201, "POST", "/api/tasks/"+a+"/sessions", span)
-	c.must(204, "DELETE", "/api/tasks/"+a, nil)
-	c.must(204, "POST", "/api/tasks/"+a+"/restore", nil)
-	if got := c.must(200, "GET", "/api/tasks/"+a, nil); got["totalSeconds"] != float64(3600) {
+	c.must(201, "POST", "/api/entries/"+a+"/sessions", span)
+	c.must(204, "DELETE", "/api/entries/"+a, nil)
+	c.must(204, "POST", "/api/entries/"+a+"/restore", nil)
+	if got := c.must(200, "GET", "/api/entries/"+a, nil); got["totalSeconds"] != float64(3600) {
 		t.Fatalf("undo lost the time: %v", got)
 	}
-	c.must(204, "DELETE", "/api/tasks/"+a, nil)
-	c.must(201, "POST", "/api/tasks/"+b+"/sessions", span)
+	c.must(204, "DELETE", "/api/entries/"+a, nil)
+	c.must(201, "POST", "/api/entries/"+b+"/sessions", span)
 }
 
 func TestPurgeCoversTasks(t *testing.T) {
 	c := newUser(t)
 	ctx := context.Background()
-	id := c.must(201, "POST", "/api/tasks", map[string]any{"title": "old"})["id"].(string)
-	c.must(201, "POST", "/api/tasks/"+id+"/sessions", map[string]any{"startedAt": "2026-10-01T09:00:00Z", "endedAt": "2026-10-01T10:00:00Z"})
-	if _, err := pool.Exec(ctx, `update tasks set deleted_at = now() - interval '31 days' where id = $1`, id); err != nil {
+	id := c.must(201, "POST", "/api/entries", map[string]any{"text": "old", "status": "open"})["id"].(string)
+	c.must(201, "POST", "/api/entries/"+id+"/sessions", map[string]any{"startedAt": "2026-10-01T09:00:00Z", "endedAt": "2026-10-01T10:00:00Z"})
+	if _, err := pool.Exec(ctx, `update entries set deleted_at = now() - interval '31 days' where id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
 	app.Purge(ctx)
 	var n int
-	if err := pool.QueryRow(ctx, `select (select count(*) from tasks where id = $1) + (select count(*) from task_sessions where task_id = $1)`, id).Scan(&n); err != nil || n != 0 {
+	if err := pool.QueryRow(ctx, `select (select count(*) from entries where id = $1) + (select count(*) from work_sessions where entry_id = $1)`, id).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("left %d rows, err %v", n, err)
 	}
 }
@@ -120,11 +120,11 @@ func TestPurgeCoversTasks(t *testing.T) {
 // An export taken while a timer runs keeps the time up to the export.
 func TestExportKeepsRunningTime(t *testing.T) {
 	c := newUser(t)
-	id := c.must(201, "POST", "/api/tasks", map[string]any{"title": "run", "start": true})["id"].(string)
-	if _, err := pool.Exec(context.Background(), `update task_sessions set started_at = now() - interval '1 hour' where task_id = $1`, id); err != nil {
+	id := c.must(201, "POST", "/api/entries", map[string]any{"text": "run", "status": "active"})["id"].(string)
+	if _, err := pool.Exec(context.Background(), `update work_sessions set started_at = now() - interval '1 hour' where entry_id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(context.Background(), `update clock_periods set started_at = now() - interval '1 hour' where user_id = (select user_id from tasks where id = $1)`, id); err != nil {
+	if _, err := pool.Exec(context.Background(), `update clock_periods set started_at = now() - interval '1 hour' where user_id = (select user_id from entries where id = $1)`, id); err != nil {
 		t.Fatal(err)
 	}
 	dump := c.must(200, "GET", "/api/export.json", nil)
@@ -202,7 +202,7 @@ func TestEventStreamOutlivesReadTimeout(t *testing.T) {
 		got <- false
 	}()
 	time.Sleep(1500 * time.Millisecond)
-	c.must(201, "POST", "/api/log-entries", map[string]any{"text": "x", "date": "2026-12-01"})
+	c.must(201, "POST", "/api/entries", map[string]any{"text": "x", "date": "2026-12-01"})
 	select {
 	case ok := <-got:
 		if !ok {

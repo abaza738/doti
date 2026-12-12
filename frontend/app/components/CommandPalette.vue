@@ -19,7 +19,7 @@ async function startNext() {
   const found = await api.get<NowData>('/api/now').catch(() => null)
   if (!found) return void useToasts().error("Can't reach the server.")
   const next = found.queue[0]
-  if (next) actions.transitionTask(next.id, 'active').catch(() => {})
+  if (next) actions.transitionEntry(next.id, 'active').catch(() => {})
   else useToasts().info('Nothing in the queue.')
 }
 const goNew = (to: string) => async () => {

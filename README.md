@@ -5,6 +5,7 @@ A personal work tracker for one person: what you did, what you owe people, what 
 ## Features
 
 - Now: tasks for today with start, pause, park and finish, time per task, and clock in/out
+- Finished tasks go in the log, and a log entry can be reopened as a task
 - Focus: a full-screen page with the clock, timer, current and next task
 - Daily log with people, tags, filters, a 12-week heatmap and a workday streak
 - People and commitments in both directions, with due dates, overdue badges and 1:1 prep

@@ -23,8 +23,8 @@ select
                      and gc.month = $3::text))::int as goals_missing_checkin,
   exists (select 1 from weekly_reviews r where r.user_id = $1 and r.deleted_at is null
           and r.week_start = $4::date and r.completed_at is not null) as review_done,
-  (select count(*) from tasks t where t.user_id = $1 and t.deleted_at is null and t.status = 'open'
-     and t.planned_for < $2::date)::int as tasks_leftover
+  (select count(*) from entries e where e.user_id = $1 and e.deleted_at is null and e.status = 'open'
+     and e.date < $2::date)::int as tasks_leftover
 `
 
 type BadgesParams struct {
@@ -86,23 +86,23 @@ func (q *Queries) CompleteWeeklyReview(ctx context.Context, arg CompleteWeeklyRe
 }
 
 const createWin = `-- name: CreateWin :one
-insert into wins (user_id, text, date, impact, goal_id, log_entry_id, tags)
+insert into wins (user_id, text, date, impact, goal_id, entry_id, tags)
 select $1, $2, $3, $4, $5, $6, $7
 where ($5::uuid is null or exists (
         select 1 from goals g where g.id = $5 and g.user_id = $1 and g.deleted_at is null))
   and ($6::uuid is null or exists (
-        select 1 from log_entries le where le.id = $6 and le.user_id = $1 and le.deleted_at is null))
+        select 1 from entries e where e.id = $6 and e.user_id = $1 and e.deleted_at is null))
 returning id
 `
 
 type CreateWinParams struct {
-	UserID     uuid.UUID  `json:"-"`
-	Text       string     `json:"text"`
-	Date       dates.Date `json:"date"`
-	Impact     *string    `json:"impact"`
-	GoalID     *uuid.UUID `json:"goalId"`
-	LogEntryID *uuid.UUID `json:"logEntryId"`
-	Tags       []string   `json:"tags"`
+	UserID  uuid.UUID  `json:"-"`
+	Text    string     `json:"text"`
+	Date    dates.Date `json:"date"`
+	Impact  *string    `json:"impact"`
+	GoalID  *uuid.UUID `json:"goalId"`
+	EntryID *uuid.UUID `json:"entryId"`
+	Tags    []string   `json:"tags"`
 }
 
 func (q *Queries) CreateWin(ctx context.Context, arg CreateWinParams) (uuid.UUID, error) {
@@ -112,7 +112,7 @@ func (q *Queries) CreateWin(ctx context.Context, arg CreateWinParams) (uuid.UUID
 		arg.Date,
 		arg.Impact,
 		arg.GoalID,
-		arg.LogEntryID,
+		arg.EntryID,
 		arg.Tags,
 	)
 	var id uuid.UUID
@@ -239,10 +239,10 @@ func (q *Queries) GetWeeklyReviewByWeek(ctx context.Context, arg GetWeeklyReview
 }
 
 const getWin = `-- name: GetWin :one
-select w.id, w.text, w.date, w.impact, g.id as goal_id, le.id as log_entry_id, w.tags, w.created_at, w.updated_at
+select w.id, w.text, w.date, w.impact, g.id as goal_id, e.id as entry_id, w.tags, w.created_at, w.updated_at
 from wins w
 left join goals g on g.id = w.goal_id and g.deleted_at is null
-left join log_entries le on le.id = w.log_entry_id and le.deleted_at is null
+left join entries e on e.id = w.entry_id and e.deleted_at is null
 where w.id = $1 and w.user_id = $2 and w.deleted_at is null
 `
 
@@ -252,15 +252,15 @@ type GetWinParams struct {
 }
 
 type GetWinRow struct {
-	ID         uuid.UUID  `json:"id"`
-	Text       string     `json:"text"`
-	Date       dates.Date `json:"date"`
-	Impact     *string    `json:"impact"`
-	GoalID     *uuid.UUID `json:"goalId"`
-	LogEntryID *uuid.UUID `json:"logEntryId"`
-	Tags       []string   `json:"tags"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	UpdatedAt  time.Time  `json:"updatedAt"`
+	ID        uuid.UUID  `json:"id"`
+	Text      string     `json:"text"`
+	Date      dates.Date `json:"date"`
+	Impact    *string    `json:"impact"`
+	GoalID    *uuid.UUID `json:"goalId"`
+	EntryID   *uuid.UUID `json:"entryId"`
+	Tags      []string   `json:"tags"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
 }
 
 func (q *Queries) GetWin(ctx context.Context, arg GetWinParams) (GetWinRow, error) {
@@ -272,7 +272,7 @@ func (q *Queries) GetWin(ctx context.Context, arg GetWinParams) (GetWinRow, erro
 		&i.Date,
 		&i.Impact,
 		&i.GoalID,
-		&i.LogEntryID,
+		&i.EntryID,
 		&i.Tags,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -348,10 +348,10 @@ func (q *Queries) ListWeeklyReviews(ctx context.Context, arg ListWeeklyReviewsPa
 }
 
 const listWins = `-- name: ListWins :many
-select w.id, w.text, w.date, w.impact, g.id as goal_id, le.id as log_entry_id, w.tags, w.created_at, w.updated_at
+select w.id, w.text, w.date, w.impact, g.id as goal_id, e.id as entry_id, w.tags, w.created_at, w.updated_at
 from wins w
 left join goals g on g.id = w.goal_id and g.deleted_at is null
-left join log_entries le on le.id = w.log_entry_id and le.deleted_at is null
+left join entries e on e.id = w.entry_id and e.deleted_at is null
 where w.user_id = $1 and w.deleted_at is null
   and ($2::date is null or w.date >= $2)
   and ($3::date is null or w.date <= $3)
@@ -374,15 +374,15 @@ type ListWinsParams struct {
 }
 
 type ListWinsRow struct {
-	ID         uuid.UUID  `json:"id"`
-	Text       string     `json:"text"`
-	Date       dates.Date `json:"date"`
-	Impact     *string    `json:"impact"`
-	GoalID     *uuid.UUID `json:"goalId"`
-	LogEntryID *uuid.UUID `json:"logEntryId"`
-	Tags       []string   `json:"tags"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	UpdatedAt  time.Time  `json:"updatedAt"`
+	ID        uuid.UUID  `json:"id"`
+	Text      string     `json:"text"`
+	Date      dates.Date `json:"date"`
+	Impact    *string    `json:"impact"`
+	GoalID    *uuid.UUID `json:"goalId"`
+	EntryID   *uuid.UUID `json:"entryId"`
+	Tags      []string   `json:"tags"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
 }
 
 func (q *Queries) ListWins(ctx context.Context, arg ListWinsParams) ([]ListWinsRow, error) {
@@ -409,7 +409,7 @@ func (q *Queries) ListWins(ctx context.Context, arg ListWinsParams) ([]ListWinsR
 			&i.Date,
 			&i.Impact,
 			&i.GoalID,
-			&i.LogEntryID,
+			&i.EntryID,
 			&i.Tags,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -424,12 +424,12 @@ func (q *Queries) ListWins(ctx context.Context, arg ListWinsParams) ([]ListWinsR
 	return items, nil
 }
 
-const liveWinForLogEntry = `-- name: LiveWinForLogEntry :one
-select exists (select 1 from wins where log_entry_id = $1 and deleted_at is null)
+const liveWinForEntry = `-- name: LiveWinForEntry :one
+select exists (select 1 from wins where entry_id = $1 and deleted_at is null)
 `
 
-func (q *Queries) LiveWinForLogEntry(ctx context.Context, logEntryID *uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, liveWinForLogEntry, logEntryID)
+func (q *Queries) LiveWinForEntry(ctx context.Context, entryID *uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, liveWinForEntry, entryID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -556,8 +556,8 @@ func (q *Queries) UpdateWin(ctx context.Context, arg UpdateWinParams) (int64, er
 
 const weekStats = `-- name: WeekStats :one
 select
-  (select count(*) from log_entries le where le.user_id = $1 and le.deleted_at is null
-     and le.date between $2 and $3)::int as log_entries,
+  (select count(*) from entries e where e.user_id = $1 and e.deleted_at is null and e.status = 'done'
+     and e.date between $2 and $3)::int as log_entries,
   (select count(*) from commitments c where c.user_id = $1 and c.deleted_at is null and c.status = 'done'
      and c.completed_at >= $4::timestamptz and c.completed_at < $5::timestamptz)::int as commitments_completed,
   (select count(*) from commitments c where c.user_id = $1 and c.deleted_at is null and c.status = 'open'

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // A task's notes, written straight onto the page. They save themselves.
-import type { Task } from '~/types'
+import type { Entry } from '~/types'
 
-const props = defineProps<{ task: Task }>()
+const props = defineProps<{ task: Entry }>()
 const actions = useActions()
 const { text, field } = useAutosave(
   () => props.task.id, () => props.task.notes ?? '',
-  (id, text) => actions.updateTask(id, { notes: text || null }).catch(() => {}),
+  (id, text) => actions.updateEntry(id, { notes: text || null }).catch(() => {}),
 )
 </script>
 

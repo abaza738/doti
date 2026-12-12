@@ -2,7 +2,7 @@
 import type { LogStats } from '~/types'
 import { formatDay } from '~/utils/dates'
 
-const stats = useData().query<LogStats>('/api/stats/log', {}, ['log-entries'])
+const stats = useData().query<LogStats>('/api/stats/log', {}, ['entries'])
 const me = useMe()
 const level = (n: number) => (n === 0 ? 0 : n === 1 ? 1 : n <= 3 ? 2 : 3)
 </script>

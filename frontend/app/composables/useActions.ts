@@ -1,15 +1,15 @@
 import type {
-  Checkin, Commitment, CommitmentInput, Goal, GoalInput, LogEntry, LogEntryInput, Person, PersonInput,
-  Resource, Task, TaskInput, TaskPatch, TaskSession, TaskStatus, TaskTransition, WeeklyReview, Win, WinInput,
+  Checkin, Commitment, CommitmentInput, Entry, EntryInput, EntryPatch, EntryTransition, Goal, GoalInput, Person, PersonInput,
+  Resource, WeeklyReview, Win, WinInput, WorkSession,
 } from '~/types'
 import { ApiFailure } from '~/composables/useApi'
 
 const tempId = () => 'tmp-' + crypto.randomUUID()
 export const isTemp = (id: string) => id.startsWith('tmp-')
 
-// Task writes go out one at a time, in the order they were made. Pressing the
-// same button twice while the first press is pending does nothing.
-let taskQueue: Promise<unknown> = Promise.resolve()
+// Entry and clock writes go out one at a time, in the order they were made.
+// Pressing the same button twice while the first press is pending does nothing.
+let entryQueue: Promise<unknown> = Promise.resolve()
 const inFlight = new Set<string>()
 
 /** Every write in the app. Each shows its result at once, then syncs with
@@ -90,32 +90,96 @@ export function useActions() {
   const remove = (resource: Resource, path: string, id: string, also: Resource[] = []) =>
     softDelete(data.remove(resource, id), path, [resource, ...also])
 
-  // ---- log ----
-  function createLogEntry(input: LogEntryInput) {
-    const draft: LogEntry = {
-      id: tempId(), date: input.date, text: input.text, tags: input.tags ?? [], personIds: input.personIds ?? [],
-      winId: null, taskId: null, taskSeconds: 0, createdAt: now(), updatedAt: now(),
-    }
-    return create<LogEntry>('log-entries', '/api/log-entries', draft, input)
-  }
-  const updateLogEntry = (id: string, change: Partial<LogEntryInput>) =>
-    update<LogEntry>('log-entries', `/api/log-entries/${id}`, id, change as Partial<LogEntry>)
-  const deleteLogEntry = (id: string) => remove('log-entries', `/api/log-entries/${id}`, id, ['wins'])
-
-  async function saveAsWin(entry: LogEntry, extra: { goalId?: string | null; impact?: string | null } = {}) {
-    const undo = data.patch<LogEntry>('log-entries', entry.id, { winId: tempId() }, today())
+  // ---- entries ----
+  // ponytail: starting, finishing and parking wait for the API, then refetch.
+  // One change can move several entries (start pauses the running one), so there
+  // is nothing simple to patch. Make them optimistic if the round trip shows.
+  async function entryWrite<T>(run: () => Promise<T>, opts: { key?: string; undo?: () => void; again?: () => Promise<unknown> } = {}): Promise<T | undefined> {
+    const { key, undo = () => {}, again } = opts
+    if (key && inFlight.has(key)) return
+    if (key) inFlight.add(key)
+    const mine = entryQueue.then(run)
+    entryQueue = mine.catch(() => {})
     try {
-      const win = await api.post<Win>(`/api/log-entries/${entry.id}/win`, extra)
-      data.patch<LogEntry>('log-entries', entry.id, { winId: win.id }, today())
+      const r = await mine
+      await Promise.all([data.refetch('entries'), data.refetch('clock')])
+      badges.refetch()
+      return r
+    } catch (e) {
+      if (!(e instanceof ApiFailure && e.status === 0)) data.refetch('clock') // fail reads the entries again
+      fail('entries', undo, e, again)
+    } finally {
+      if (key) inFlight.delete(key)
+    }
+  }
+
+  /** Into the log, or with status open or active onto today. */
+  function createEntry(input: EntryInput): Promise<Entry | undefined> {
+    if (input.status && input.status !== 'done') return entryWrite(() => api.post<Entry>('/api/entries', input), { again: () => createEntry(input) })
+    const draft: Entry = {
+      id: tempId(), date: input.date ?? today(), text: input.text, notes: input.notes ?? null, tags: input.tags ?? [], personIds: input.personIds ?? [],
+      goalId: input.goalId ?? null, commitmentId: input.commitmentId ?? null, winId: null, estimateMin: input.estimateMin ?? null,
+      status: 'done', parkUntil: null, sortOrder: 0, completedAt: null, createdAt: now(), updatedAt: now(),
+      totalSeconds: 0, todaySeconds: 0, runningSince: null,
+    }
+    return create<Entry>('entries', '/api/entries', draft, input)
+  }
+  const updateEntry = (id: string, change: EntryPatch): Promise<Entry | undefined> =>
+    entryWrite(() => api.patch<Entry>(`/api/entries/${id}`, change), {
+      undo: data.patch<Entry>('entries', id, change as Partial<Entry>, today()), again: () => updateEntry(id, change),
+    })
+  const deleteEntry = (id: string) => remove('entries', `/api/entries/${id}`, id, ['wins', 'clock'])
+  // Trying again counts from when the button was pressed, not from when it got through.
+  function transitionEntry(id: string, to: Entry['status'], extra: Omit<EntryTransition, 'to'> = {}): Promise<Entry | undefined> {
+    const pressed = { at: serverTime(), ...extra }
+    return entryWrite(() => api.post<Entry>(`/api/entries/${id}/transition`, { to, ...extra }), {
+      key: `${id}:${to}`, again: () => transitionEntry(id, to, pressed),
+    })
+  }
+  /** Onto today's list, from parked or from an earlier day. */
+  const moveToToday = (e: Entry) => (e.status === 'open' ? updateEntry(e.id, { date: today() }) : transitionEntry(e.id, 'open'))
+  /** Out of the log and back onto today. Undo puts it back on the day it had. */
+  async function reopenEntry(e: Entry) {
+    if (!await transitionEntry(e.id, 'open')) return
+    toasts.undo('Back on Now.', () => transitionEntry(e.id, 'done', { date: e.date, at: e.completedAt ?? undefined }).catch(() => {}))
+  }
+  const reorderEntries = (ids: string[]) => entryWrite(() => api.post('/api/entries/reorder', { ids }))
+
+  async function saveAsWin(entry: Entry, extra: { goalId?: string | null; impact?: string | null } = {}) {
+    const undo = data.patch<Entry>('entries', entry.id, { winId: tempId() }, today())
+    try {
+      const win = await api.post<Win>(`/api/entries/${entry.id}/win`, extra)
+      data.patch<Entry>('entries', entry.id, { winId: win.id }, today())
       data.insert('wins', win, today())
-      data.refetch('log-entries')
+      data.refetch('entries')
       data.refetch('wins')
       celebrate()
       return win
     } catch (e) {
-      fail('log-entries', undo, e, () => saveAsWin(entry, extra))
+      fail('entries', undo, e, () => saveAsWin(entry, extra))
     }
   }
+
+  /** Session writes throw instead of toasting, so the dialog can show the field error on its row. */
+  async function addSession(entryId: string, startedAt: string, endedAt: string) {
+    const s = await api.post<WorkSession>(`/api/entries/${entryId}/sessions`, { startedAt, endedAt })
+    await data.refetch('entries')
+    return s
+  }
+  async function updateSession(id: string, change: { startedAt?: string; endedAt?: string }) {
+    const s = await api.patch<WorkSession>(`/api/work-sessions/${id}`, change)
+    await data.refetch('entries')
+    return s
+  }
+  const deleteSession = (id: string) => remove('entries', `/api/work-sessions/${id}`, id)
+
+  // ---- clock ----
+  function clock(way: 'in' | 'out', at?: string): Promise<unknown> {
+    const pressed = at ?? serverTime()
+    return entryWrite(() => api.post(`/api/clock/${way}`, at ? { at } : {}), { key: `clock:${way}`, again: () => clock(way, pressed) })
+  }
+  const clockIn = (at?: string) => clock('in', at)
+  const clockOut = (at?: string) => clock('out', at)
 
   // ---- people ----
   function createPerson(input: PersonInput) {
@@ -127,7 +191,7 @@ export function useActions() {
   }
   const updatePerson = (id: string, change: Partial<PersonInput>) =>
     update<Person>('people', `/api/people/${id}`, id, change as Partial<Person>)
-  const deletePerson = (id: string) => remove('people', `/api/people/${id}`, id, ['log-entries'])
+  const deletePerson = (id: string) => remove('people', `/api/people/${id}`, id, ['entries'])
 
   // ---- commitments ----
   function createCommitment(input: CommitmentInput, personName: string) {
@@ -215,7 +279,7 @@ export function useActions() {
   function createWin(input: WinInput) {
     const draft: Win = {
       id: tempId(), text: input.text, date: input.date, impact: input.impact ?? null, goalId: input.goalId ?? null,
-      logEntryId: input.logEntryId ?? null, tags: input.tags ?? [], createdAt: now(), updatedAt: now(),
+      entryId: input.entryId ?? null, tags: input.tags ?? [], createdAt: now(), updatedAt: now(),
     }
     const p = create<Win>('wins', '/api/wins', draft, input)
     p.then(() => { data.refetch('goals'); celebrate() }).catch(() => {})
@@ -226,7 +290,7 @@ export function useActions() {
     data.refetch('goals')
     return w
   }
-  const deleteWin = (id: string) => remove('wins', `/api/wins/${id}`, id, ['goals', 'log-entries'])
+  const deleteWin = (id: string) => remove('wins', `/api/wins/${id}`, id, ['goals', 'entries'])
 
   // ---- weekly review ----
   async function completeReview(weekStart: string, notes: string | null) {
@@ -241,67 +305,9 @@ export function useActions() {
     }
   }
 
-  // ---- tasks ----
-  // ponytail: task writes wait for the API, then refetch. One change can move
-  // several tasks (start pauses the running one), so there is nothing simple
-  // to patch optimistically. Make them optimistic if the round trip shows.
-  async function taskWrite<T>(run: () => Promise<T>, opts: { key?: string; also?: Resource[]; again?: () => Promise<unknown> } = {}): Promise<T | undefined> {
-    const { key, also = [], again } = opts
-    if (key && inFlight.has(key)) return
-    if (key) inFlight.add(key)
-    const mine = taskQueue.then(run)
-    taskQueue = mine.catch(() => {})
-    const reload = () => Promise.all((['tasks', 'clock', ...also] as Resource[]).map(x => data.refetch(x)))
-    try {
-      const r = await mine
-      await reload()
-      badges.refetch()
-      return r
-    } catch (e) {
-      if (!(e instanceof ApiFailure && e.status === 0)) data.refetch('clock') // fail reads the tasks again
-      fail('tasks', () => {}, e, again)
-    } finally {
-      if (key) inFlight.delete(key)
-    }
-  }
-
-  const addTask = (input: TaskInput): Promise<Task | undefined> =>
-    taskWrite(() => api.post<Task>('/api/tasks', input), { again: () => addTask(input) })
-  const updateTask = (id: string, change: TaskPatch): Promise<Task | undefined> =>
-    taskWrite(() => api.patch<Task>(`/api/tasks/${id}`, change), { again: () => updateTask(id, change) })
-  // Trying again counts from when the button was pressed, not from when it got through.
-  function transitionTask(id: string, to: TaskStatus, extra: Omit<TaskTransition, 'to'> = {}): Promise<Task | undefined> {
-    const pressed = { at: serverTime(), ...extra }
-    return taskWrite(() => api.post<Task>(`/api/tasks/${id}/transition`, { to, ...extra }), {
-      key: `${id}:${to}`, also: extra.log ? ['log-entries'] : [], again: () => transitionTask(id, to, pressed),
-    })
-  }
-  /** Onto today's list, from parked or from an earlier day. */
-  const moveToToday = (t: Task) => (t.status === 'open' ? updateTask(t.id, { plannedFor: today() }) : transitionTask(t.id, 'open'))
-  function clock(way: 'in' | 'out', at?: string): Promise<unknown> {
-    const pressed = at ?? serverTime()
-    return taskWrite(() => api.post(`/api/clock/${way}`, at ? { at } : {}), { key: `clock:${way}`, again: () => clock(way, pressed) })
-  }
-  const clockIn = (at?: string) => clock('in', at)
-  const clockOut = (at?: string) => clock('out', at)
-  const deleteTask = (id: string) => remove('tasks', `/api/tasks/${id}`, id, ['clock'])
-  const reorderTasks = (ids: string[]) => taskWrite(() => api.post('/api/tasks/reorder', { ids }))
-  /** Session writes throw instead of toasting, so the dialog can show the field error on its row. */
-  async function addSession(taskId: string, startedAt: string, endedAt: string) {
-    const s = await api.post<TaskSession>(`/api/tasks/${taskId}/sessions`, { startedAt, endedAt })
-    await data.refetch('tasks')
-    return s
-  }
-  async function updateSession(id: string, change: { startedAt?: string; endedAt?: string }) {
-    const s = await api.patch<TaskSession>(`/api/task-sessions/${id}`, change)
-    await data.refetch('tasks')
-    return s
-  }
-  const deleteSession = (id: string) => remove('tasks', `/api/task-sessions/${id}`, id)
-
   return {
-    addTask, updateTask, transitionTask, moveToToday, clockIn, clockOut, deleteTask, reorderTasks, addSession, updateSession, deleteSession,
-    createLogEntry, updateLogEntry, deleteLogEntry, saveAsWin,
+    createEntry, updateEntry, deleteEntry, transitionEntry, moveToToday, reopenEntry, reorderEntries, saveAsWin,
+    addSession, updateSession, deleteSession, clockIn, clockOut,
     createPerson, updatePerson, deletePerson,
     createCommitment, updateCommitment, setCommitmentStatus, deleteCommitment,
     createGoal, updateGoal, deleteGoal, reorderGoals, checkIn, updateCheckin, deleteCheckin,

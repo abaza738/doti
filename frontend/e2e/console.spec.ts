@@ -22,5 +22,15 @@ test('no console errors in normal use', async ({ page, context }, info) => {
     await expect(page.locator('h1')).toBeVisible()
     await expect(page.locator('.skeleton')).toHaveCount(0)
   }
+
+  // moving between tabs, the second time with the data already there
+  for (let i = 0; i < 2; i++) {
+    for (const name of ['Now', 'Daily log', 'People', 'Goals', 'Review evidence', 'Weekly review']) {
+      const link = page.getByRole('link', { name: new RegExp(`^${name}`) }).first()
+      await link.click()
+      await expect(link).toHaveAttribute('aria-current', 'page')
+      await expect(page.locator('.skeleton')).toHaveCount(0)
+    }
+  }
   expect(errors).toEqual([])
 })

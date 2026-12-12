@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { API, freshUser, headers, userFor, utcDay } from './helpers'
+import { API, addLogEntry, freshUser, headers, userFor, utcDay } from './helpers'
 
-test('add, start, pause, finish and log', async ({ page, context }, info) => {
+test('add, start, pause, finish, and it is in the log', async ({ page, context }, info) => {
   await freshUser(context, userFor(11, info.project.name))
   await page.goto('/now')
   await page.getByLabel('Add for later today').fill('Write spec')
@@ -18,11 +18,10 @@ test('add, start, pause, finish and log', async ({ page, context }, info) => {
   await expect(row).toContainText('<1m')
 
   await row.getByRole('button', { name: 'Write spec', exact: false }).first().click()
-  await row.getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Finish and add to the log' }).click()
+  await row.getByRole('button', { name: 'Finish' }).click()
   await expect(page.getByRole('list', { name: 'Done today' })).toContainText('Write spec')
   await page.goto('/log')
-  await expect(page.locator('[data-row]', { hasText: 'Write spec' })).toContainText('0m')
+  await expect(page.locator('[data-row]', { hasText: 'Write spec' })).toContainText('<1m')
 })
 
 test('start in one tab shows in Focus in another', async ({ context }, info) => {
@@ -51,7 +50,7 @@ test('timer follows the server clock, not the device clock', async ({ page, cont
 
 test('leftover from yesterday', async ({ page, context }, info) => {
   await freshUser(context, userFor(14, info.project.name))
-  const r = await context.request.post(`${API}/api/tasks`, { headers, data: { title: 'Old task', plannedFor: utcDay(-1) } })
+  const r = await context.request.post(`${API}/api/entries`, { headers, data: { text: 'Old task', date: utcDay(-1), status: 'open' } })
   expect(r.status(), await r.text()).toBe(201)
   await page.goto('/now')
   const tab = page.getByRole('navigation').getByRole('link', { name: /^Now/ })
@@ -82,12 +81,12 @@ test('the clock says whether you are in or out', async ({ page, context }, info)
 
 test('drag between today and the parked tray', async ({ page, context }, info) => {
   await freshUser(context, userFor(42, info.project.name))
-  for (const data of [{ title: 'Alpha' }, { title: 'Beta' }, { title: 'Old task', plannedFor: utcDay(-1) }])
-    expect((await context.request.post(`${API}/api/tasks`, { headers, data })).status()).toBe(201)
+  for (const data of [{ text: 'Alpha', status: 'open' }, { text: 'Beta', status: 'open' }, { text: 'Old task', date: utcDay(-1), status: 'open' }])
+    expect((await context.request.post(`${API}/api/entries`, { headers, data })).status()).toBe(201)
   await page.goto('/now')
   const row = (text: string) => page.locator('[data-row]', { hasText: text })
   const tray = page.getByRole('region', { name: 'Parked' })
-  const queue = async () => (await (await context.request.get(`${API}/api/now`)).json()).queue.map((t: { title: string }) => t.title)
+  const queue = async () => (await (await context.request.get(`${API}/api/now`)).json()).queue.map((t: { text: string }) => t.text)
   await row('Old task').dragTo(row('Beta')) // lands where it was dropped
   await expect.poll(queue).toEqual(['Alpha', 'Old task', 'Beta'])
   await expect(tray).toHaveCount(0)
@@ -106,8 +105,8 @@ test('drag between today and the parked tray', async ({ page, context }, info) =
 
 test('a parked task that is back today can be finished', async ({ page, context }, info) => {
   await freshUser(context, userFor(43, info.project.name))
-  const t = await (await context.request.post(`${API}/api/tasks`, { headers, data: { title: 'Back again' } })).json()
-  expect((await context.request.post(`${API}/api/tasks/${t.id}/transition`, { headers, data: { to: 'parked', parkUntil: utcDay() } })).status()).toBe(200)
+  const t = await (await context.request.post(`${API}/api/entries`, { headers, data: { text: 'Back again', status: 'open' } })).json()
+  expect((await context.request.post(`${API}/api/entries/${t.id}/transition`, { headers, data: { to: 'parked', parkUntil: utcDay() } })).status()).toBe(200)
   await page.goto('/now')
   const row = page.locator('[data-row]', { hasText: 'Back again' })
   await expect(row).toContainText('Back from parked')
@@ -118,12 +117,66 @@ test('a parked task that is back today can be finished', async ({ page, context 
 
 test('Enter on a focused Focus button runs that button, not the shortcut', async ({ page, context }, info) => {
   await freshUser(context, userFor(15, info.project.name))
-  for (const [title, start] of [['Second task', false], ['First task', true]] as const)
-    expect((await context.request.post(`${API}/api/tasks`, { headers, data: { title, start } })).status()).toBe(201)
+  for (const [text, status] of [['Second task', 'open'], ['First task', 'active']])
+    expect((await context.request.post(`${API}/api/entries`, { headers, data: { text, status } })).status()).toBe(201)
   await page.goto('/focus')
   await page.getByRole('button', { name: /^Next/ }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Second task' })).toBeVisible()
   const now = await (await context.request.get(`${API}/api/now`)).json()
   expect(now.doneToday).toHaveLength(0)
+})
+
+test('a log entry and a task are the same thing', async ({ page, context }, info) => {
+  await freshUser(context, userFor(44, info.project.name))
+  const sam = await (await context.request.post(`${API}/api/people`, { headers, data: { name: 'Sam Rivera' } })).json()
+  const old = utcDay(-3)
+  expect((await context.request.post(`${API}/api/entries`, { headers, data: { text: 'Fixed the importer', date: old, personIds: [sam.id] } })).status()).toBe(201)
+  await page.goto('/log')
+  const entry = page.locator('[data-row]', { hasText: 'Fixed the importer' })
+
+  // reopened by mistake: undo puts it back on its own day
+  const saved = async () => (await (await context.request.get(`${API}/api/entries`)).json()).items[0]
+  await entry.getByRole('button', { name: 'Reopen entry' }).click()
+  await expect(entry).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(entry).toBeVisible()
+  expect(await saved()).toMatchObject({ status: 'done', date: old })
+
+  // reopened for real: on today, with its person, and no longer in the log
+  await entry.getByRole('button', { name: 'Reopen entry' }).click()
+  await expect(entry).toHaveCount(0)
+  await page.getByRole('link', { name: /^Now/ }).click()
+  await expect(page.getByRole('list', { name: 'Today', exact: true })).toContainText('Sam Rivera')
+  await entry.getByRole('button', { name: /^Fixed the importer/ }).click()
+  await entry.getByRole('button', { name: 'Finish' }).click()
+  await expect(page.getByRole('list', { name: 'Done today' })).toContainText('Fixed the importer')
+  expect(await saved()).toMatchObject({ status: 'done', date: utcDay() })
+
+  // written straight into the log: also done today
+  await page.getByRole('link', { name: 'Daily log' }).click()
+  await addLogEntry(page, 'Helped Alex')
+  await page.getByRole('link', { name: /^Now/ }).click()
+  await expect(page.getByRole('list', { name: 'Done today' })).toContainText('Helped Alex')
+})
+
+test('people can be added to a task, and search opens it on Now', async ({ page, context }, info) => {
+  await freshUser(context, userFor(45, info.project.name))
+  expect((await context.request.post(`${API}/api/entries`, { headers, data: { text: 'Plan the offsite', status: 'open' } })).status()).toBe(201)
+  await page.goto('/log')
+  await page.getByLabel('Search everything').fill('offsite')
+  await page.getByRole('option', { name: /Plan the offsite/ }).click()
+  await expect(page).toHaveURL(/\/now/)
+  const task = page.locator('[data-row]', { hasText: 'Plan the offsite' })
+  await expect(task).toBeFocused()
+
+  await page.keyboard.press('e')
+  const dialog = page.getByRole('dialog', { name: 'Edit task' })
+  await expect(dialog.getByLabel('Text', { exact: true })).toBeFocused()
+  await dialog.getByLabel('People').fill('Mei Chen')
+  await page.getByRole('option', { name: "Create person 'Mei Chen'" }).click()
+  await expect(dialog.getByRole('button', { name: 'Remove Mei Chen' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(task).toContainText('Mei Chen')
 })

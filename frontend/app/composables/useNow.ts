@@ -21,7 +21,7 @@ export const serverTime = () => new Date(Date.now() + offset.value).toISOString(
  * count from timestamps on the server's clock. */
 export function useNow() {
   const data = useData()
-  const state = data.query<NowData>('/api/now', {}, ['tasks', 'clock'])
+  const state = data.query<NowData>('/api/now', {}, ['entries', 'clock'])
 
   now.value = Date.now()
   // Measured when the data arrives, never later: the data is cached, so a page

@@ -26,6 +26,7 @@ const groups = [
       [['x'], 'Delete'],
       [['Enter'], 'Open or edit'],
       [['w'], 'Save log entry as win'],
+      [['r'], 'Reopen log entry'],
       [['Space'], 'Mark commitment done'],
       [['d'], 'Drop or reopen commitment'],
       [['Shift ↑', 'Shift ↓'], 'Move goal or task up or down'],

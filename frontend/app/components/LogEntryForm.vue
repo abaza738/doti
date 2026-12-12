@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { logEntrySchema, check } from '~/utils/schemas'
+import { entrySchema, check } from '~/utils/schemas'
 
 const me = useMe()
 const actions = useActions()
@@ -18,7 +18,7 @@ const emit = defineEmits<{ added: [] }>()
 async function submit() {
   if (creatingPerson.value) return
   tagInput.value?.commit()
-  const r = check(logEntrySchema, { text: text.value, date: date.value, personIds: personIds.value, tags: tags.value })
+  const r = check(entrySchema, { text: text.value, date: date.value, personIds: personIds.value, tags: tags.value })
   if (!r.ok) {
     errors.value = r.errors
     return
@@ -30,7 +30,7 @@ async function submit() {
   input.value?.focus()
   emit('added')
   try {
-    await actions.createLogEntry(r.data)
+    await actions.createEntry(r.data)
   } catch { /* reverted, toast shown */ }
 }
 </script>

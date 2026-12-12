@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// A task in the day's line, or a card in the parked tray. Its button opens it
+// An entry in the day's line, or a card in the parked tray. Its button opens it
 // in place.
-import type { Task } from '~/types'
+import type { Entry } from '~/types'
 import { daysBetween, shortDay } from '~/utils/dates'
 import { clockTime, formatDuration, formatSpent } from '~/utils/time'
 
 const props = defineProps<{
-  task: Task
+  task: Entry
   kind: 'queue' | 'parked' | 'done'
   open?: boolean
   first?: boolean
@@ -15,11 +15,12 @@ const props = defineProps<{
 const emit = defineEmits<{ toggle: []; edit: []; move: [delta: number] }>()
 const actions = useActions()
 const me = useMe()
+const people = usePeopleNames(() => props.task.personIds)
 
 const row = ref<HTMLElement>()
 keepRowFocus(row)
 watch(() => props.open, o => o && nextTick(() => row.value?.scrollIntoView({ block: 'nearest', inline: 'nearest' })))
-const go = (to: Task['status']) => actions.transitionTask(props.task.id, to).catch(() => {})
+const go = (to: Entry['status']) => actions.transitionEntry(props.task.id, to).catch(() => {})
 function move(delta: number) {
   if ((delta < 0 && props.first) || (delta > 0 && props.last)) return
   emit('move', delta)
@@ -30,7 +31,7 @@ const onKey = rowKeys({
   'Enter': () => (props.kind === 'done' ? undefined : go('done')),
   'p': () => (props.kind === 'queue' ? go('parked') : undefined),
   'e': () => emit('edit'),
-  'x': () => actions.deleteTask(props.task.id).catch(() => {}),
+  'x': () => actions.deleteEntry(props.task.id).catch(() => {}),
   'Shift+ArrowUp': () => props.kind === 'queue' && move(-1),
   'Shift+ArrowDown': () => props.kind === 'queue' && move(1),
 })
@@ -50,7 +51,7 @@ const time = computed(() => {
 /** Why a task is in the tray. Orange when left over, or parked for over a month. */
 const why = computed(() => {
   const t = props.task
-  if (t.status === 'open') return { text: `From ${shortDay(t.plannedFor, me.today)}`, late: true }
+  if (t.status === 'open') return { text: `From ${shortDay(t.date, me.today)}`, late: true }
   if (t.parkUntil) return { text: `Back ${shortDay(t.parkUntil, me.today)}`, late: false }
   const days = daysBetween(t.updatedAt.slice(0, 10), me.today)
   return { text: days < 1 ? 'Parked today' : `Parked ${days} ${days === 1 ? 'day' : 'days'}`, late: days > 30 }
@@ -63,20 +64,20 @@ const why = computed(() => {
     :draggable="kind !== 'done' && !open" @keydown="onKey"
   >
     <button v-if="kind === 'parked'" type="button" class="tab-hit" :aria-expanded="!!open" @click="emit('toggle')">
-      <span class="text-meta" :class="why.late ? 'overdue' : 'text-muted'">{{ why.text }}</span>
-      <span class="font-medium">{{ task.title }}</span>
+      <span class="text-meta" :class="why.late ? 'overdue' : 'text-muted'">{{ why.text }}<span v-if="people" class="text-muted"> · {{ people }}</span></span>
+      <span class="font-medium">{{ task.text }}</span>
     </button>
     <template v-else>
       <span class="bead" :style="{ height: bead }" />
       <button type="button" class="it-hit" :aria-expanded="!!open" @click="emit('toggle')">
-        <span class="it-title" :class="kind === 'done' ? 'text-muted' : 'font-medium'">{{ task.title }}</span>
+        <span class="it-title" :class="[kind === 'done' ? 'text-muted' : 'font-medium', !open && 'line-clamp-3']"><span class="mr-2">{{ task.text }}</span><span v-if="people" class="meta font-normal inline-block max-w-full">{{ people }}</span></span>
         <template v-if="kind === 'done'">
           <span class="meta">{{ task.completedAt ? clockTime(task.completedAt) : '' }}</span>
-          <span class="meta min-w-[46px] text-right whitespace-nowrap">{{ formatSpent(task.todaySeconds) }}</span>
+          <span class="meta min-w-[46px] text-right whitespace-nowrap">{{ task.todaySeconds ? formatSpent(task.todaySeconds) : '' }}</span>
         </template>
         <span v-else class="it-time meta whitespace-nowrap">{{ time }}</span>
       </button>
-      <button v-if="kind === 'queue' && !open" type="button" class="it-start btn btn-secondary" :aria-label="`Start ${task.title}`" @click="go('active')">Start</button>
+      <button v-if="kind === 'queue' && !open" type="button" class="it-start btn btn-secondary" :aria-label="`Start ${task.text}`" @click="go('active')">Start</button>
     </template>
     <TaskOpen v-if="open" :task="task" :kind="kind" class="col-start-2 min-w-0" @edit="emit('edit')" />
   </li>

@@ -106,6 +106,90 @@ func (q *Queries) ExportCommitments(ctx context.Context, userID uuid.UUID) ([]Ex
 	return items, nil
 }
 
+const exportEntries = `-- name: ExportEntries :many
+select id, user_id, date, text, notes, tags, goal_id, commitment_id, estimate_min, status, park_until, sort_order, completed_at, created_at
+from entries where user_id = $1 and deleted_at is null order by date, sort_order, created_at
+`
+
+type ExportEntriesRow struct {
+	ID           uuid.UUID   `json:"id"`
+	UserID       uuid.UUID   `json:"-"`
+	Date         dates.Date  `json:"date"`
+	Text         string      `json:"text"`
+	Notes        *string     `json:"notes"`
+	Tags         []string    `json:"tags"`
+	GoalID       *uuid.UUID  `json:"goalId"`
+	CommitmentID *uuid.UUID  `json:"commitmentId"`
+	EstimateMin  *int32      `json:"estimateMin"`
+	Status       string      `json:"status"`
+	ParkUntil    *dates.Date `json:"parkUntil"`
+	SortOrder    int32       `json:"sortOrder"`
+	CompletedAt  *time.Time  `json:"completedAt"`
+	CreatedAt    time.Time   `json:"createdAt"`
+}
+
+func (q *Queries) ExportEntries(ctx context.Context, userID uuid.UUID) ([]ExportEntriesRow, error) {
+	rows, err := q.db.Query(ctx, exportEntries, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportEntriesRow{}
+	for rows.Next() {
+		var i ExportEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Date,
+			&i.Text,
+			&i.Notes,
+			&i.Tags,
+			&i.GoalID,
+			&i.CommitmentID,
+			&i.EstimateMin,
+			&i.Status,
+			&i.ParkUntil,
+			&i.SortOrder,
+			&i.CompletedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportEntryPeople = `-- name: ExportEntryPeople :many
+select ep.entry_id, ep.person_id from entry_people ep
+join entries e on e.id = ep.entry_id and e.deleted_at is null
+join people p on p.id = ep.person_id and p.deleted_at is null
+where e.user_id = $1
+`
+
+func (q *Queries) ExportEntryPeople(ctx context.Context, userID uuid.UUID) ([]EntryPerson, error) {
+	rows, err := q.db.Query(ctx, exportEntryPeople, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EntryPerson{}
+	for rows.Next() {
+		var i EntryPerson
+		if err := rows.Scan(&i.EntryID, &i.PersonID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportGoalCheckins = `-- name: ExportGoalCheckins :many
 select id, user_id, goal_id, month, text, created_at, updated_at, deleted_at from goal_checkins where user_id = $1 and deleted_at is null order by goal_id, month
 `
@@ -198,77 +282,6 @@ func (q *Queries) ExportGoals(ctx context.Context, userID uuid.UUID) ([]ExportGo
 	return items, nil
 }
 
-const exportLogEntries = `-- name: ExportLogEntries :many
-select id, user_id, date, text, tags, created_at, updated_at, deleted_at from log_entries where user_id = $1 and deleted_at is null order by date, created_at
-`
-
-type ExportLogEntriesRow struct {
-	ID        uuid.UUID  `json:"id"`
-	UserID    uuid.UUID  `json:"-"`
-	Date      dates.Date `json:"date"`
-	Text      string     `json:"text"`
-	Tags      []string   `json:"tags"`
-	CreatedAt time.Time  `json:"createdAt"`
-	UpdatedAt time.Time  `json:"updatedAt"`
-	DeletedAt *time.Time `json:"-"`
-}
-
-func (q *Queries) ExportLogEntries(ctx context.Context, userID uuid.UUID) ([]ExportLogEntriesRow, error) {
-	rows, err := q.db.Query(ctx, exportLogEntries, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ExportLogEntriesRow{}
-	for rows.Next() {
-		var i ExportLogEntriesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Date,
-			&i.Text,
-			&i.Tags,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.DeletedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const exportLogEntryPeople = `-- name: ExportLogEntryPeople :many
-select lep.log_entry_id, lep.person_id from log_entry_people lep
-join log_entries le on le.id = lep.log_entry_id and le.deleted_at is null
-join people p on p.id = lep.person_id and p.deleted_at is null
-where le.user_id = $1
-`
-
-func (q *Queries) ExportLogEntryPeople(ctx context.Context, userID uuid.UUID) ([]LogEntryPerson, error) {
-	rows, err := q.db.Query(ctx, exportLogEntryPeople, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []LogEntryPerson{}
-	for rows.Next() {
-		var i LogEntryPerson
-		if err := rows.Scan(&i.LogEntryID, &i.PersonID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const exportPeople = `-- name: ExportPeople :many
 select id, user_id, name, role, notes, archived, created_at, updated_at, deleted_at from people where user_id = $1 and deleted_at is null order by created_at
 `
@@ -315,107 +328,6 @@ func (q *Queries) ExportPeople(ctx context.Context, userID uuid.UUID) ([]ExportP
 	return items, nil
 }
 
-const exportTaskSessions = `-- name: ExportTaskSessions :many
-select s.id, s.user_id, s.task_id, s.started_at, s.ended_at, s.created_at from task_sessions s
-join tasks t on t.id = s.task_id and t.deleted_at is null
-where s.user_id = $1 and s.deleted_at is null order by s.started_at
-`
-
-type ExportTaskSessionsRow struct {
-	ID        uuid.UUID  `json:"id"`
-	UserID    uuid.UUID  `json:"-"`
-	TaskID    uuid.UUID  `json:"taskId"`
-	StartedAt time.Time  `json:"startedAt"`
-	EndedAt   *time.Time `json:"endedAt"`
-	CreatedAt time.Time  `json:"createdAt"`
-}
-
-func (q *Queries) ExportTaskSessions(ctx context.Context, userID uuid.UUID) ([]ExportTaskSessionsRow, error) {
-	rows, err := q.db.Query(ctx, exportTaskSessions, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ExportTaskSessionsRow{}
-	for rows.Next() {
-		var i ExportTaskSessionsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.TaskID,
-			&i.StartedAt,
-			&i.EndedAt,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const exportTasks = `-- name: ExportTasks :many
-select id, user_id, title, notes, tags, goal_id, commitment_id, log_entry_id, estimate_min, status, planned_for, park_until, sort_order, completed_at, created_at
-from tasks where user_id = $1 and deleted_at is null order by planned_for, sort_order
-`
-
-type ExportTasksRow struct {
-	ID           uuid.UUID   `json:"id"`
-	UserID       uuid.UUID   `json:"-"`
-	Title        string      `json:"title"`
-	Notes        *string     `json:"notes"`
-	Tags         []string    `json:"tags"`
-	GoalID       *uuid.UUID  `json:"goalId"`
-	CommitmentID *uuid.UUID  `json:"commitmentId"`
-	LogEntryID   *uuid.UUID  `json:"logEntryId"`
-	EstimateMin  *int32      `json:"estimateMin"`
-	Status       string      `json:"status"`
-	PlannedFor   dates.Date  `json:"plannedFor"`
-	ParkUntil    *dates.Date `json:"parkUntil"`
-	SortOrder    int32       `json:"sortOrder"`
-	CompletedAt  *time.Time  `json:"completedAt"`
-	CreatedAt    time.Time   `json:"createdAt"`
-}
-
-func (q *Queries) ExportTasks(ctx context.Context, userID uuid.UUID) ([]ExportTasksRow, error) {
-	rows, err := q.db.Query(ctx, exportTasks, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ExportTasksRow{}
-	for rows.Next() {
-		var i ExportTasksRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Title,
-			&i.Notes,
-			&i.Tags,
-			&i.GoalID,
-			&i.CommitmentID,
-			&i.LogEntryID,
-			&i.EstimateMin,
-			&i.Status,
-			&i.PlannedFor,
-			&i.ParkUntil,
-			&i.SortOrder,
-			&i.CompletedAt,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const exportWeeklyReviews = `-- name: ExportWeeklyReviews :many
 select id, user_id, week_start, completed_at, notes, stats, created_at, updated_at, deleted_at from weekly_reviews where user_id = $1 and deleted_at is null order by week_start
 `
@@ -451,21 +363,21 @@ func (q *Queries) ExportWeeklyReviews(ctx context.Context, userID uuid.UUID) ([]
 }
 
 const exportWins = `-- name: ExportWins :many
-select id, user_id, text, date, impact, goal_id, log_entry_id, tags, created_at, updated_at, deleted_at from wins where user_id = $1 and deleted_at is null order by date, created_at
+select id, user_id, text, date, impact, goal_id, entry_id, tags, created_at, updated_at, deleted_at from wins where user_id = $1 and deleted_at is null order by date, created_at
 `
 
 type ExportWinsRow struct {
-	ID         uuid.UUID  `json:"id"`
-	UserID     uuid.UUID  `json:"-"`
-	Text       string     `json:"text"`
-	Date       dates.Date `json:"date"`
-	Impact     *string    `json:"impact"`
-	GoalID     *uuid.UUID `json:"goalId"`
-	LogEntryID *uuid.UUID `json:"logEntryId"`
-	Tags       []string   `json:"tags"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	UpdatedAt  time.Time  `json:"updatedAt"`
-	DeletedAt  *time.Time `json:"-"`
+	ID        uuid.UUID  `json:"id"`
+	UserID    uuid.UUID  `json:"-"`
+	Text      string     `json:"text"`
+	Date      dates.Date `json:"date"`
+	Impact    *string    `json:"impact"`
+	GoalID    *uuid.UUID `json:"goalId"`
+	EntryID   *uuid.UUID `json:"entryId"`
+	Tags      []string   `json:"tags"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+	DeletedAt *time.Time `json:"-"`
 }
 
 func (q *Queries) ExportWins(ctx context.Context, userID uuid.UUID) ([]ExportWinsRow, error) {
@@ -484,11 +396,53 @@ func (q *Queries) ExportWins(ctx context.Context, userID uuid.UUID) ([]ExportWin
 			&i.Date,
 			&i.Impact,
 			&i.GoalID,
-			&i.LogEntryID,
+			&i.EntryID,
 			&i.Tags,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportWorkSessions = `-- name: ExportWorkSessions :many
+select s.id, s.user_id, s.entry_id, s.started_at, s.ended_at, s.created_at from work_sessions s
+join entries e on e.id = s.entry_id and e.deleted_at is null
+where s.user_id = $1 and s.deleted_at is null order by s.started_at
+`
+
+type ExportWorkSessionsRow struct {
+	ID        uuid.UUID  `json:"id"`
+	UserID    uuid.UUID  `json:"-"`
+	EntryID   uuid.UUID  `json:"entryId"`
+	StartedAt time.Time  `json:"startedAt"`
+	EndedAt   *time.Time `json:"endedAt"`
+	CreatedAt time.Time  `json:"createdAt"`
+}
+
+func (q *Queries) ExportWorkSessions(ctx context.Context, userID uuid.UUID) ([]ExportWorkSessionsRow, error) {
+	rows, err := q.db.Query(ctx, exportWorkSessions, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportWorkSessionsRow{}
+	for rows.Next() {
+		var i ExportWorkSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.EntryID,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -561,6 +515,63 @@ func (q *Queries) ImportCommitment(ctx context.Context, arg ImportCommitmentPara
 	return err
 }
 
+const importEntry = `-- name: ImportEntry :exec
+insert into entries (id, user_id, date, text, notes, tags, goal_id, commitment_id, estimate_min, status, park_until, sort_order, completed_at, created_at)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+`
+
+type ImportEntryParams struct {
+	ID           uuid.UUID   `json:"id"`
+	UserID       uuid.UUID   `json:"-"`
+	Date         dates.Date  `json:"date"`
+	Text         string      `json:"text"`
+	Notes        *string     `json:"notes"`
+	Tags         []string    `json:"tags"`
+	GoalID       *uuid.UUID  `json:"goalId"`
+	CommitmentID *uuid.UUID  `json:"commitmentId"`
+	EstimateMin  *int32      `json:"estimateMin"`
+	Status       string      `json:"status"`
+	ParkUntil    *dates.Date `json:"parkUntil"`
+	SortOrder    int32       `json:"sortOrder"`
+	CompletedAt  *time.Time  `json:"completedAt"`
+	CreatedAt    time.Time   `json:"createdAt"`
+}
+
+func (q *Queries) ImportEntry(ctx context.Context, arg ImportEntryParams) error {
+	_, err := q.db.Exec(ctx, importEntry,
+		arg.ID,
+		arg.UserID,
+		arg.Date,
+		arg.Text,
+		arg.Notes,
+		arg.Tags,
+		arg.GoalID,
+		arg.CommitmentID,
+		arg.EstimateMin,
+		arg.Status,
+		arg.ParkUntil,
+		arg.SortOrder,
+		arg.CompletedAt,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const importEntryPerson = `-- name: ImportEntryPerson :exec
+insert into entry_people (entry_id, person_id) values ($1, $2)
+on conflict do nothing
+`
+
+type ImportEntryPersonParams struct {
+	EntryID  uuid.UUID `json:"entryId"`
+	PersonID uuid.UUID `json:"personId"`
+}
+
+func (q *Queries) ImportEntryPerson(ctx context.Context, arg ImportEntryPersonParams) error {
+	_, err := q.db.Exec(ctx, importEntryPerson, arg.EntryID, arg.PersonID)
+	return err
+}
+
 const importGoal = `-- name: ImportGoal :exec
 insert into goals (id, user_id, title, description, status, target_date, sort_order, created_at)
 values ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -618,47 +629,6 @@ func (q *Queries) ImportGoalCheckin(ctx context.Context, arg ImportGoalCheckinPa
 	return err
 }
 
-const importLogEntry = `-- name: ImportLogEntry :exec
-insert into log_entries (id, user_id, date, text, tags, created_at)
-values ($1, $2, $3, $4, $5, $6)
-`
-
-type ImportLogEntryParams struct {
-	ID        uuid.UUID  `json:"id"`
-	UserID    uuid.UUID  `json:"-"`
-	Date      dates.Date `json:"date"`
-	Text      string     `json:"text"`
-	Tags      []string   `json:"tags"`
-	CreatedAt time.Time  `json:"createdAt"`
-}
-
-func (q *Queries) ImportLogEntry(ctx context.Context, arg ImportLogEntryParams) error {
-	_, err := q.db.Exec(ctx, importLogEntry,
-		arg.ID,
-		arg.UserID,
-		arg.Date,
-		arg.Text,
-		arg.Tags,
-		arg.CreatedAt,
-	)
-	return err
-}
-
-const importLogEntryPerson = `-- name: ImportLogEntryPerson :exec
-insert into log_entry_people (log_entry_id, person_id) values ($1, $2)
-on conflict do nothing
-`
-
-type ImportLogEntryPersonParams struct {
-	LogEntryID uuid.UUID `json:"logEntryId"`
-	PersonID   uuid.UUID `json:"personId"`
-}
-
-func (q *Queries) ImportLogEntryPerson(ctx context.Context, arg ImportLogEntryPersonParams) error {
-	_, err := q.db.Exec(ctx, importLogEntryPerson, arg.LogEntryID, arg.PersonID)
-	return err
-}
-
 const importPerson = `-- name: ImportPerson :exec
 insert into people (id, user_id, name, role, notes, archived, created_at)
 values ($1, $2, $3, $4, $5, $6, $7)
@@ -682,79 +652,6 @@ func (q *Queries) ImportPerson(ctx context.Context, arg ImportPersonParams) erro
 		arg.Role,
 		arg.Notes,
 		arg.Archived,
-		arg.CreatedAt,
-	)
-	return err
-}
-
-const importTask = `-- name: ImportTask :exec
-insert into tasks (id, user_id, title, notes, tags, goal_id, commitment_id, log_entry_id, estimate_min, status, planned_for, park_until, sort_order, completed_at, created_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-`
-
-type ImportTaskParams struct {
-	ID           uuid.UUID   `json:"id"`
-	UserID       uuid.UUID   `json:"-"`
-	Title        string      `json:"title"`
-	Notes        *string     `json:"notes"`
-	Tags         []string    `json:"tags"`
-	GoalID       *uuid.UUID  `json:"goalId"`
-	CommitmentID *uuid.UUID  `json:"commitmentId"`
-	LogEntryID   *uuid.UUID  `json:"logEntryId"`
-	EstimateMin  *int32      `json:"estimateMin"`
-	Status       string      `json:"status"`
-	PlannedFor   dates.Date  `json:"plannedFor"`
-	ParkUntil    *dates.Date `json:"parkUntil"`
-	SortOrder    int32       `json:"sortOrder"`
-	CompletedAt  *time.Time  `json:"completedAt"`
-	CreatedAt    time.Time   `json:"createdAt"`
-}
-
-func (q *Queries) ImportTask(ctx context.Context, arg ImportTaskParams) error {
-	_, err := q.db.Exec(ctx, importTask,
-		arg.ID,
-		arg.UserID,
-		arg.Title,
-		arg.Notes,
-		arg.Tags,
-		arg.GoalID,
-		arg.CommitmentID,
-		arg.LogEntryID,
-		arg.EstimateMin,
-		arg.Status,
-		arg.PlannedFor,
-		arg.ParkUntil,
-		arg.SortOrder,
-		arg.CompletedAt,
-		arg.CreatedAt,
-	)
-	return err
-}
-
-const importTaskSession = `-- name: ImportTaskSession :exec
-insert into task_sessions (id, user_id, task_id, started_at, ended_at, created_at)
-values ($1, $2, $3, $4, $5, $6)
-on conflict do nothing
-`
-
-type ImportTaskSessionParams struct {
-	ID        uuid.UUID  `json:"id"`
-	UserID    uuid.UUID  `json:"-"`
-	TaskID    uuid.UUID  `json:"taskId"`
-	StartedAt time.Time  `json:"startedAt"`
-	EndedAt   *time.Time `json:"endedAt"`
-	CreatedAt time.Time  `json:"createdAt"`
-}
-
-// Time that overlaps time already on the account is skipped, so importing a
-// file twice does not fail.
-func (q *Queries) ImportTaskSession(ctx context.Context, arg ImportTaskSessionParams) error {
-	_, err := q.db.Exec(ctx, importTaskSession,
-		arg.ID,
-		arg.UserID,
-		arg.TaskID,
-		arg.StartedAt,
-		arg.EndedAt,
 		arg.CreatedAt,
 	)
 	return err
@@ -790,20 +687,20 @@ func (q *Queries) ImportWeeklyReview(ctx context.Context, arg ImportWeeklyReview
 }
 
 const importWin = `-- name: ImportWin :exec
-insert into wins (id, user_id, text, date, impact, goal_id, log_entry_id, tags, created_at)
+insert into wins (id, user_id, text, date, impact, goal_id, entry_id, tags, created_at)
 values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type ImportWinParams struct {
-	ID         uuid.UUID  `json:"id"`
-	UserID     uuid.UUID  `json:"-"`
-	Text       string     `json:"text"`
-	Date       dates.Date `json:"date"`
-	Impact     *string    `json:"impact"`
-	GoalID     *uuid.UUID `json:"goalId"`
-	LogEntryID *uuid.UUID `json:"logEntryId"`
-	Tags       []string   `json:"tags"`
-	CreatedAt  time.Time  `json:"createdAt"`
+	ID        uuid.UUID  `json:"id"`
+	UserID    uuid.UUID  `json:"-"`
+	Text      string     `json:"text"`
+	Date      dates.Date `json:"date"`
+	Impact    *string    `json:"impact"`
+	GoalID    *uuid.UUID `json:"goalId"`
+	EntryID   *uuid.UUID `json:"entryId"`
+	Tags      []string   `json:"tags"`
+	CreatedAt time.Time  `json:"createdAt"`
 }
 
 func (q *Queries) ImportWin(ctx context.Context, arg ImportWinParams) error {
@@ -814,8 +711,37 @@ func (q *Queries) ImportWin(ctx context.Context, arg ImportWinParams) error {
 		arg.Date,
 		arg.Impact,
 		arg.GoalID,
-		arg.LogEntryID,
+		arg.EntryID,
 		arg.Tags,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const importWorkSession = `-- name: ImportWorkSession :exec
+insert into work_sessions (id, user_id, entry_id, started_at, ended_at, created_at)
+values ($1, $2, $3, $4, $5, $6)
+on conflict do nothing
+`
+
+type ImportWorkSessionParams struct {
+	ID        uuid.UUID  `json:"id"`
+	UserID    uuid.UUID  `json:"-"`
+	EntryID   uuid.UUID  `json:"entryId"`
+	StartedAt time.Time  `json:"startedAt"`
+	EndedAt   *time.Time `json:"endedAt"`
+	CreatedAt time.Time  `json:"createdAt"`
+}
+
+// Time that overlaps time already on the account is skipped, so importing a
+// file twice does not fail.
+func (q *Queries) ImportWorkSession(ctx context.Context, arg ImportWorkSessionParams) error {
+	_, err := q.db.Exec(ctx, importWorkSession,
+		arg.ID,
+		arg.UserID,
+		arg.EntryID,
+		arg.StartedAt,
+		arg.EndedAt,
 		arg.CreatedAt,
 	)
 	return err

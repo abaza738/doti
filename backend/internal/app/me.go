@@ -216,7 +216,7 @@ func (a *App) search(w http.ResponseWriter, r *http.Request) error {
 		lim = 50
 	}
 	res := map[string]any{
-		"logEntries": []any{}, "commitments": []any{}, "people": []any{},
+		"entries": []any{}, "commitments": []any{}, "people": []any{},
 		"goals": []any{}, "checkins": []any{}, "wins": []any{},
 	}
 	if q == "" {
@@ -225,7 +225,7 @@ func (a *App) search(w http.ResponseWriter, r *http.Request) error {
 	uid := currentUser(r).ID
 	ctx := r.Context()
 	var err error
-	if res["logEntries"], err = a.q.SearchLogEntries(ctx, db.SearchLogEntriesParams{UserID: uid, Q: q, Lim: lim}); err != nil {
+	if res["entries"], err = a.q.SearchEntries(ctx, db.SearchEntriesParams{UserID: uid, Q: q, Lim: lim}); err != nil {
 		return err
 	}
 	if res["commitments"], err = a.q.SearchCommitments(ctx, db.SearchCommitmentsParams{UserID: uid, Q: q, Lim: lim}); err != nil {

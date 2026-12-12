@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // A task opened in its row: what can be done with it, and its notes.
-import type { Task } from '~/types'
+import { DropdownMenuItem } from 'reka-ui'
+import type { Entry } from '~/types'
 
-const props = defineProps<{ task: Task; kind: 'queue' | 'parked' | 'done' }>()
+const props = defineProps<{ task: Entry; kind: 'queue' | 'parked' | 'done' }>()
 defineEmits<{ edit: [] }>()
 const actions = useActions()
-const go = (to: Task['status']) => actions.transitionTask(props.task.id, to).catch(() => {})
+const go = (to: Entry['status']) => actions.transitionEntry(props.task.id, to).catch(() => {})
+const remove = () => actions.deleteEntry(props.task.id).catch(() => {})
 const today = () => actions.moveToToday(props.task).catch(() => {})
 </script>
 
@@ -20,7 +22,10 @@ const today = () => actions.moveToToday(props.task).catch(() => {})
         <ParkMenu :task="task"><button type="button" class="key" aria-label="Park" title="Park"><TaskIcon name="park" /></button></ParkMenu>
       </template>
       <button type="button" class="key" aria-label="Edit" title="Edit" @click="$emit('edit')"><TaskIcon name="edit" /></button>
-      <TaskMenu v-if="kind !== 'done'" :task="task" trigger-class="key" />
+      <button v-if="kind === 'done'" type="button" class="key" aria-label="Delete" title="Delete" @click="remove"><TaskIcon name="trash" /></button>
+      <TaskMenu v-else :task="task" trigger-class="key">
+        <DropdownMenuItem v-if="kind === 'parked'" class="menu-item" @select="go('done')">Finish</DropdownMenuItem>
+      </TaskMenu>
     </div>
     <TaskNotes :task="task" />
   </div>

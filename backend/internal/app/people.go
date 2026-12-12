@@ -131,13 +131,13 @@ func (a *App) deletePerson(w http.ResponseWriter, r *http.Request) error {
 	}
 	return a.softOp(func(ctx context.Context, id, u uuid.UUID) (int64, error) {
 		return a.q.SoftDeletePerson(ctx, db.SoftDeletePersonParams{ID: id, UserID: u})
-	}, "people", "log-entries")(w, r)
+	}, "people", "entries")(w, r)
 }
 
 func (a *App) restorePerson(w http.ResponseWriter, r *http.Request) error {
 	return a.softOp(func(ctx context.Context, id, u uuid.UUID) (int64, error) {
 		return a.q.RestorePerson(ctx, db.RestorePersonParams{ID: id, UserID: u})
-	}, "people", "log-entries")(w, r)
+	}, "people", "entries")(w, r)
 }
 
 // --- commitments ---
@@ -324,7 +324,7 @@ func (a *App) oneOnOne(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	tag, yesterday := "1:1", today.AddDays(-1)
-	last, err := a.q.ListLogEntries(ctx, db.ListLogEntriesParams{UserID: uid, Tag: &tag, PersonID: &id, DateTo: &yesterday, Lim: 1})
+	last, err := a.entryList(r, db.ListEntriesParams{Status: &statusDone, Tag: &tag, PersonID: &id, DateTo: &yesterday, Lim: 1})
 	if err != nil {
 		return err
 	}
@@ -334,7 +334,7 @@ func (a *App) oneOnOne(w http.ResponseWriter, r *http.Request) error {
 		since = &last[0].Date
 		from = last[0].Date.AddDays(1)
 	}
-	entries, err := a.q.ListLogEntries(ctx, db.ListLogEntriesParams{UserID: uid, PersonID: &id, DateFrom: &from, DateTo: &today, Lim: 200})
+	entries, err := a.entryList(r, db.ListEntriesParams{Status: &statusDone, PersonID: &id, DateFrom: &from, DateTo: &today, Lim: 200})
 	if err != nil {
 		return err
 	}

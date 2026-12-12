@@ -629,7 +629,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tags used on log entries and wins */
+        /** Tags used on entries and wins */
         get: {
             parameters: {
                 query?: never;
@@ -660,14 +660,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/log-entries": {
+    "/api/entries": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List log entries, newest first */
+        /** List entries, newest first. The log is status=done; the rest are tasks. */
         get: {
             parameters: {
                 query?: {
@@ -677,6 +677,7 @@ export interface paths {
                     to?: components["parameters"]["To"];
                     tag?: components["parameters"]["Tag"];
                     person?: string;
+                    status?: components["schemas"]["EntryStatus"];
                 };
                 header?: never;
                 path?: never;
@@ -690,13 +691,13 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["LogEntryPage"];
+                        "application/json": components["schemas"]["EntryPage"];
                     };
                 };
             };
         };
         put?: never;
-        /** Create a log entry */
+        /** Add an entry, done and for today unless it says otherwise. status=active starts it at once. */
         post: {
             parameters: {
                 query?: never;
@@ -704,7 +705,11 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody: components["requestBodies"]["LogEntryInput"];
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EntryInput"];
+                };
+            };
             responses: {
                 /** @description Created */
                 201: {
@@ -712,8 +717,49 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["LogEntry"];
+                        "application/json": components["schemas"]["Entry"];
                     };
+                };
+                400: components["responses"]["BadRequest"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/entries/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        ids: components["schemas"]["UUID"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description Reordered */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 400: components["responses"]["BadRequest"];
             };
@@ -724,7 +770,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/log-entries/{id}": {
+    "/api/entries/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -750,7 +796,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["LogEntry"];
+                        "application/json": components["schemas"]["Entry"];
                     };
                 };
                 404: components["responses"]["NotFound"];
@@ -758,6 +804,7 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        /** Soft-delete; a running entry stops first, and its sessions go with it */
         delete: {
             parameters: {
                 query?: never;
@@ -781,6 +828,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
+        /** Edit fields. The status changes only through /transition. */
         patch: {
             parameters: {
                 query?: never;
@@ -790,7 +838,11 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody: components["requestBodies"]["LogEntryPatch"];
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EntryPatch"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -798,7 +850,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["LogEntry"];
+                        "application/json": components["schemas"]["Entry"];
                     };
                 };
                 400: components["responses"]["BadRequest"];
@@ -807,7 +859,7 @@ export interface paths {
         };
         trace?: never;
     };
-    "/api/log-entries/{id}/restore": {
+    "/api/entries/{id}/restore": {
         parameters: {
             query?: never;
             header?: never;
@@ -845,7 +897,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/log-entries/{id}/win": {
+    "/api/entries/{id}/transition": {
         parameters: {
             query?: never;
             header?: never;
@@ -856,7 +908,240 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Save a log entry as a win */
+        /**
+         * Start, pause (to open), park, finish (done) or drop an entry; open also reopens a done one
+         * @description Starting an entry pauses the running one and clocks the user in. Leaving active ends the session at `at` (default now), which must not be before the session start or in the future.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EntryTransition"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Entry"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/entries/{id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /** The entry's sessions, newest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkSessionPage"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Add past time */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        startedAt: components["schemas"]["DateTime"];
+                        endedAt: components["schemas"]["DateTime"];
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkSession"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/work-sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Soft-delete a finished session */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Soft-deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Move a session's start or end. A running session can move only its start. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        startedAt?: components["schemas"]["DateTime"];
+                        endedAt?: components["schemas"]["DateTime"];
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WorkSession"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        trace?: never;
+    };
+    "/api/work-sessions/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["ID"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Restored */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/entries/{id}/win": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save a done entry as a win */
         post: {
             parameters: {
                 query?: never;
@@ -1984,471 +2269,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tasks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: {
-                    cursor?: components["parameters"]["Cursor"];
-                    limit?: components["parameters"]["Limit"];
-                    status?: components["schemas"]["TaskStatus"];
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TaskPage"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        /** Add a task, for today unless plannedFor says otherwise. start=true starts it at once. */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TaskInput"];
-                };
-            };
-            responses: {
-                /** @description Created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Task"];
-                    };
-                };
-                400: components["responses"]["BadRequest"];
-                409: components["responses"]["Conflict"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/reorder": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        ids: components["schemas"]["UUID"][];
-                    };
-                };
-            };
-            responses: {
-                /** @description Reordered */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                400: components["responses"]["BadRequest"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ID"];
-            };
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["ID"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Task"];
-                    };
-                };
-                404: components["responses"]["NotFound"];
-            };
-        };
-        put?: never;
-        post?: never;
-        /** Soft-delete; a running task stops first */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["ID"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Soft-deleted */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                404: components["responses"]["NotFound"];
-            };
-        };
-        options?: never;
-        head?: never;
-        /** Edit fields. The status changes only through /transition. */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["ID"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TaskPatch"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Task"];
-                    };
-                };
-                400: components["responses"]["BadRequest"];
-                404: components["responses"]["NotFound"];
-            };
-        };
-        trace?: never;
-    };
-    "/api/tasks/{id}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ID"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["ID"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Restored */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                404: components["responses"]["NotFound"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/transition": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ID"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start, pause (to open), park, finish (done) or drop a task
-         * @description Starting a task pauses the running one and clocks the user in. Leaving active ends the session at `at` (default now), which must not be before the session start or in the future.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["ID"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TaskTransition"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Task"];
-                    };
-                };
-                400: components["responses"]["BadRequest"];
-                404: components["responses"]["NotFound"];
-                409: components["responses"]["Conflict"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/sessions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ID"];
-            };
-            cookie?: never;
-        };
-        /** The task's sessions, newest first */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["ID"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TaskSessionPage"];
-                    };
-                };
-                404: components["responses"]["NotFound"];
-            };
-        };
-        put?: never;
-        /** Add past time */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["ID"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        startedAt: components["schemas"]["DateTime"];
-                        endedAt: components["schemas"]["DateTime"];
-                    };
-                };
-            };
-            responses: {
-                /** @description Created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TaskSession"];
-                    };
-                };
-                400: components["responses"]["BadRequest"];
-                404: components["responses"]["NotFound"];
-                409: components["responses"]["Conflict"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/task-sessions/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ID"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Soft-delete a finished session */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["ID"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Soft-deleted */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                404: components["responses"]["NotFound"];
-            };
-        };
-        options?: never;
-        head?: never;
-        /** Move a session's start or end. A running session can move only its start. */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["ID"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        startedAt?: components["schemas"]["DateTime"];
-                        endedAt?: components["schemas"]["DateTime"];
-                    };
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["TaskSession"];
-                    };
-                };
-                400: components["responses"]["BadRequest"];
-                404: components["responses"]["NotFound"];
-                409: components["responses"]["Conflict"];
-            };
-        };
-        trace?: never;
-    };
-    "/api/task-sessions/{id}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["ID"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["ID"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Restored */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                404: components["responses"]["NotFound"];
-                409: components["responses"]["Conflict"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/clock/in": {
         parameters: {
             query?: never;
@@ -3014,7 +2834,7 @@ export interface components {
             /** @constant */
             type: "changed";
             /** @enum {string} */
-            resource: "log-entries" | "people" | "commitments" | "goals" | "wins" | "weekly-reviews" | "me" | "tasks" | "clock";
+            resource: "entries" | "people" | "commitments" | "goals" | "wins" | "weekly-reviews" | "me" | "clock";
             id: string;
         };
         LogStats: {
@@ -3027,41 +2847,85 @@ export interface components {
                 count: number;
             }[];
         };
-        LogEntry: {
+        /** @enum {string} */
+        EntryStatus: "open" | "active" | "parked" | "done" | "dropped";
+        /** @description A line about work. Unfinished it is a task and shows on Now; done it is part of the log. */
+        Entry: {
             id: components["schemas"]["UUID"];
+            /** @description The day it is planned for */
             date: components["schemas"]["Date"];
             text: string;
+            notes: string | null;
             tags: string[];
-            createdAt: components["schemas"]["DateTime"];
-            updatedAt: components["schemas"]["DateTime"];
             personIds: components["schemas"]["UUID"][];
+            /** Format: uuid */
+            goalId: string | null;
+            /** Format: uuid */
+            commitmentId: string | null;
             /**
              * Format: uuid
              * @description The live win made from this entry
              */
             winId: string | null;
+            estimateMin: number | null;
+            status: components["schemas"]["EntryStatus"];
+            parkUntil: components["schemas"]["NullableDate"];
+            sortOrder: number;
             /**
-             * Format: uuid
-             * @description The task finished into this entry
+             * Format: date-time
+             * @description When it was finished; null for one written down as already done
              */
-            taskId: string | null;
-            /** @description Time on that task */
-            taskSeconds: number;
+            completedAt: string | null;
+            createdAt: components["schemas"]["DateTime"];
+            updatedAt: components["schemas"]["DateTime"];
+            /** @description All sessions */
+            totalSeconds: number;
+            /** @description The part of the sessions inside the user's local today */
+            todaySeconds: number;
+            /**
+             * Format: date-time
+             * @description Start of the running session
+             */
+            runningSince: string | null;
         };
-        LogEntryInput: {
-            date: components["schemas"]["Date"];
+        EntryInput: {
+            date?: components["schemas"]["Date"];
             text: string;
+            notes?: string | null;
             tags?: components["schemas"]["Tags"];
             personIds?: components["schemas"]["UUID"][];
+            /** Format: uuid */
+            goalId?: string | null;
+            /** Format: uuid */
+            commitmentId?: string | null;
+            estimateMin?: number | null;
+            /**
+             * @description Default: done
+             * @enum {string}
+             */
+            status?: "open" | "active" | "done";
         };
-        LogEntryPatch: {
+        EntryPatch: {
             date?: components["schemas"]["Date"];
             text?: string;
+            notes?: string | null;
             tags?: components["schemas"]["Tags"];
             personIds?: components["schemas"]["UUID"][];
+            /** Format: uuid */
+            goalId?: string | null;
+            /** Format: uuid */
+            commitmentId?: string | null;
+            estimateMin?: number | null;
         };
-        LogEntryPage: {
-            items: components["schemas"]["LogEntry"][];
+        EntryTransition: {
+            to: components["schemas"]["EntryStatus"];
+            at?: components["schemas"]["DateTime"];
+            parkUntil?: components["schemas"]["NullableDate"];
+            /** @description With to=open or done, the day it goes on. Default: today, or the day of `at`. */
+            date?: components["schemas"]["Date"];
+        };
+        EntryPage: {
+            items: components["schemas"]["Entry"][];
             nextCursor: components["schemas"]["NextCursor"];
         };
         Person: {
@@ -3182,7 +3046,7 @@ export interface components {
             /** Format: uuid */
             goalId: string | null;
             /** Format: uuid */
-            logEntryId: string | null;
+            entryId: string | null;
             tags: string[];
             createdAt: components["schemas"]["DateTime"];
             updatedAt: components["schemas"]["DateTime"];
@@ -3194,7 +3058,7 @@ export interface components {
             /** Format: uuid */
             goalId?: string | null;
             /** Format: uuid */
-            logEntryId?: string | null;
+            entryId?: string | null;
             tags?: components["schemas"]["Tags"];
         };
         WinPatch: {
@@ -3205,73 +3069,6 @@ export interface components {
             goalId?: string | null;
             tags?: components["schemas"]["Tags"];
         };
-        /** @enum {string} */
-        TaskStatus: "open" | "active" | "parked" | "done" | "dropped";
-        Task: {
-            id: components["schemas"]["UUID"];
-            title: string;
-            notes: string | null;
-            tags: string[];
-            /** Format: uuid */
-            goalId: string | null;
-            /** Format: uuid */
-            commitmentId: string | null;
-            /** Format: uuid */
-            logEntryId: string | null;
-            estimateMin: number | null;
-            status: components["schemas"]["TaskStatus"];
-            plannedFor: components["schemas"]["Date"];
-            parkUntil: components["schemas"]["NullableDate"];
-            sortOrder: number;
-            /** Format: date-time */
-            completedAt: string | null;
-            createdAt: components["schemas"]["DateTime"];
-            updatedAt: components["schemas"]["DateTime"];
-            /** @description All sessions */
-            totalSeconds: number;
-            /** @description The part of the sessions inside the user's local today */
-            todaySeconds: number;
-            /**
-             * Format: date-time
-             * @description Start of the running session
-             */
-            runningSince: string | null;
-        };
-        TaskInput: {
-            title: string;
-            notes?: string | null;
-            tags?: components["schemas"]["Tags"];
-            /** Format: uuid */
-            goalId?: string | null;
-            /** Format: uuid */
-            commitmentId?: string | null;
-            estimateMin?: number | null;
-            plannedFor?: components["schemas"]["Date"];
-            start?: boolean;
-        };
-        TaskPatch: {
-            title?: string;
-            notes?: string | null;
-            tags?: components["schemas"]["Tags"];
-            /** Format: uuid */
-            goalId?: string | null;
-            /** Format: uuid */
-            commitmentId?: string | null;
-            estimateMin?: number | null;
-            plannedFor?: components["schemas"]["Date"];
-        };
-        TaskTransition: {
-            to: components["schemas"]["TaskStatus"];
-            at?: components["schemas"]["DateTime"];
-            parkUntil?: components["schemas"]["NullableDate"];
-            plannedFor?: components["schemas"]["Date"];
-            /** @description With to=done */
-            log?: boolean;
-        };
-        TaskPage: {
-            items: components["schemas"]["Task"][];
-            nextCursor: components["schemas"]["NextCursor"];
-        };
         Now: {
             serverNow: components["schemas"]["DateTime"];
             today: components["schemas"]["Date"];
@@ -3280,22 +3077,22 @@ export interface components {
             staleClock: boolean;
             clockedSeconds: number;
             trackedSeconds: number;
-            active: components["schemas"]["Task"] | null;
+            active: components["schemas"]["Entry"] | null;
             /** @description Open tasks for today */
-            queue: components["schemas"]["Task"][];
+            queue: components["schemas"]["Entry"][];
             /** @description Open tasks planned for an earlier day */
-            leftover: components["schemas"]["Task"][];
-            doneToday: components["schemas"]["Task"][];
+            leftover: components["schemas"]["Entry"][];
+            doneToday: components["schemas"]["Entry"][];
         };
-        TaskSession: {
+        WorkSession: {
             id: components["schemas"]["UUID"];
-            taskId: components["schemas"]["UUID"];
+            entryId: components["schemas"]["UUID"];
             startedAt: components["schemas"]["DateTime"];
             /** Format: date-time */
             endedAt: string | null;
         };
-        TaskSessionPage: {
-            items: components["schemas"]["TaskSession"][];
+        WorkSessionPage: {
+            items: components["schemas"]["WorkSession"][];
             nextCursor: components["schemas"]["NextCursor"];
         };
         ClockAt: {
@@ -3340,14 +3137,14 @@ export interface components {
             iOwe: components["schemas"]["Commitment"][];
             theyOwe: components["schemas"]["Commitment"][];
             commitmentsCreated: components["schemas"]["Commitment"][];
-            logEntries: components["schemas"]["LogEntry"][];
+            logEntries: components["schemas"]["Entry"][];
             /** @description Active goals */
             goals: components["schemas"]["Goal"][];
             stats: components["schemas"]["WeekStats"];
             review: components["schemas"]["WeeklyReview"] | null;
             previousWeekStart: components["schemas"]["Date"];
             previousWeekSkipped: boolean;
-            parkedTasks: components["schemas"]["Task"][];
+            parkedTasks: components["schemas"]["Entry"][];
         };
         OneOnOne: {
             person: components["schemas"]["Person"];
@@ -3355,13 +3152,14 @@ export interface components {
             lastOneOnOne: components["schemas"]["NullableDate"];
             iOwe: components["schemas"]["Commitment"][];
             theyOwe: components["schemas"]["Commitment"][];
-            logEntries: components["schemas"]["LogEntry"][];
+            logEntries: components["schemas"]["Entry"][];
         };
         SearchResults: {
-            logEntries: {
+            entries: {
                 id: components["schemas"]["UUID"];
                 date: components["schemas"]["Date"];
                 text: string;
+                status: components["schemas"]["EntryStatus"];
             }[];
             commitments: {
                 id: components["schemas"]["UUID"];
@@ -3397,15 +3195,15 @@ export interface components {
         };
         ExportData: {
             /** @constant */
-            version: 1;
+            version: 2;
             exportedAt?: components["schemas"]["DateTime"];
             people?: {
                 [key: string]: unknown;
             }[];
-            log_entries?: {
+            entries?: {
                 [key: string]: unknown;
             }[];
-            log_entry_people?: {
+            entry_people?: {
                 [key: string]: unknown;
             }[];
             commitments?: {
@@ -3423,10 +3221,7 @@ export interface components {
             weekly_reviews?: {
                 [key: string]: unknown;
             }[];
-            tasks?: {
-                [key: string]: unknown;
-            }[];
-            task_sessions?: {
+            work_sessions?: {
                 [key: string]: unknown;
             }[];
             clock_periods?: {
@@ -3438,15 +3233,14 @@ export interface components {
             counts: {
                 people: number;
                 peopleMerged: number;
-                log_entries: number;
-                log_entry_people: number;
+                entries: number;
+                entry_people: number;
                 commitments: number;
                 goals: number;
                 goal_checkins: number;
                 wins: number;
                 weekly_reviews: number;
-                tasks: number;
-                task_sessions: number;
+                work_sessions: number;
                 clock_periods: number;
             };
         };
@@ -3512,16 +3306,6 @@ export interface components {
         MeUpdate: {
             content: {
                 "application/json": components["schemas"]["MeUpdate"];
-            };
-        };
-        LogEntryInput: {
-            content: {
-                "application/json": components["schemas"]["LogEntryInput"];
-            };
-        };
-        LogEntryPatch: {
-            content: {
-                "application/json": components["schemas"]["LogEntryPatch"];
             };
         };
         PersonInput: {

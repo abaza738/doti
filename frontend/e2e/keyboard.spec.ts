@@ -24,7 +24,7 @@ test('keyboard: rows, row actions, tabs, quick log and palette', async ({ page, 
   await page.keyboard.press('Control+z')
   await expect(page.getByText('Second entry')).toBeVisible()
 
-  // e edits in place, Esc returns to the row
+  // e opens the editor, Esc returns to the row
   await page.locator('[data-row]', { hasText: 'First entry' }).focus()
   await page.keyboard.press('e')
   await expect(page.getByLabel('Text', { exact: true })).toBeFocused()

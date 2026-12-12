@@ -82,7 +82,7 @@ func TestReviewDayReached(t *testing.T) {
 }
 
 func TestValidators(t *testing.T) {
-	in := logInput{Text: "  hi  ", Tags: []string{" a ", "A", "", "b"}}
+	in := entryInput{Text: "  hi  ", Tags: []string{" a ", "A", "", "b"}}
 	err := in.validate()
 	if err == nil || err.(*apiError).Fields["date"] != "Required" {
 		t.Fatalf("want date required, got %v", err)
@@ -90,15 +90,15 @@ func TestValidators(t *testing.T) {
 	if in.Text != "hi" || len(in.Tags) != 2 {
 		t.Fatalf("trim/dedupe failed: %q %v", in.Text, in.Tags)
 	}
-	long := logInput{Date: dates.MustParse("2026-01-01"), Text: strings.Repeat("x", 1001)}
+	long := entryInput{Date: dates.MustParse("2026-01-01"), Text: strings.Repeat("x", 1001)}
 	if err := long.validate(); err == nil || err.(*apiError).Fields["text"] == "" {
 		t.Fatal("want text too long")
 	}
-	many := logInput{Date: dates.MustParse("2026-01-01"), Text: "x", Tags: strings.Split("a,b,c,d,e,f,g,h,i,j,k", ",")}
+	many := entryInput{Date: dates.MustParse("2026-01-01"), Text: "x", Tags: strings.Split("a,b,c,d,e,f,g,h,i,j,k", ",")}
 	if err := many.validate(); err == nil {
 		t.Fatal("want too many tags")
 	}
-	bigTag := logInput{Date: dates.MustParse("2026-01-01"), Text: "x", Tags: []string{strings.Repeat("t", 31)}}
+	bigTag := entryInput{Date: dates.MustParse("2026-01-01"), Text: "x", Tags: []string{strings.Repeat("t", 31)}}
 	if err := bigTag.validate(); err == nil {
 		t.Fatal("want tag too long")
 	}
@@ -124,16 +124,16 @@ func TestPlanImportRemapsIDs(t *testing.T) {
 	missing := uuid.New()
 	existingBob := uuid.New()
 	in := ExportData{
-		Version:        1,
-		People:         []db.ExportPeopleRow{{ID: pAlice, Name: "Alice"}, {ID: pBob, Name: "bob"}},
-		LogEntries:     []db.ExportLogEntriesRow{{ID: le, Text: "x"}},
-		LogEntryPeople: []db.LogEntryPerson{{LogEntryID: le, PersonID: pAlice}, {LogEntryID: le, PersonID: pBob}, {LogEntryID: le, PersonID: missing}},
-		Commitments:    []db.ExportCommitmentsRow{{ID: c, PersonID: pBob}, {ID: uuid.New(), PersonID: missing}},
-		Goals:          []db.ExportGoalsRow{{ID: g, Title: "G"}},
-		GoalCheckins:   []db.ExportGoalCheckinsRow{{ID: ci, GoalID: g}, {ID: uuid.New(), GoalID: missing}},
+		Version:      1,
+		People:       []db.ExportPeopleRow{{ID: pAlice, Name: "Alice"}, {ID: pBob, Name: "bob"}},
+		Entries:      []db.ExportEntriesRow{{ID: le, Text: "x"}},
+		EntryPeople:  []db.EntryPerson{{EntryID: le, PersonID: pAlice}, {EntryID: le, PersonID: pBob}, {EntryID: le, PersonID: missing}},
+		Commitments:  []db.ExportCommitmentsRow{{ID: c, PersonID: pBob}, {ID: uuid.New(), PersonID: missing}},
+		Goals:        []db.ExportGoalsRow{{ID: g, Title: "G"}},
+		GoalCheckins: []db.ExportGoalCheckinsRow{{ID: ci, GoalID: g}, {ID: uuid.New(), GoalID: missing}},
 		Wins: []db.ExportWinsRow{
-			{ID: w1, GoalID: &g, LogEntryID: &le},
-			{ID: w2, GoalID: &missing, LogEntryID: &le}, // second win on same entry gets unlinked
+			{ID: w1, GoalID: &g, EntryID: &le},
+			{ID: w2, GoalID: &missing, EntryID: &le}, // second win on same entry gets unlinked
 		},
 	}
 	n := 0
@@ -148,12 +148,12 @@ func TestPlanImportRemapsIDs(t *testing.T) {
 	if len(d.People) != 1 || d.People[0].Name != "Alice" || !fresh[d.People[0].ID] {
 		t.Fatalf("people: %+v", d.People)
 	}
-	newAlice, newLE, newG := d.People[0].ID, d.LogEntries[0].ID, d.Goals[0].ID
+	newAlice, newLE, newG := d.People[0].ID, d.Entries[0].ID, d.Goals[0].ID
 	if !fresh[newLE] || !fresh[newG] || newLE == le || newG == g {
 		t.Fatal("entries and goals need new ids")
 	}
-	if len(d.LogEntryPeople) != 2 || d.LogEntryPeople[0].PersonID != newAlice || d.LogEntryPeople[1].PersonID != existingBob {
-		t.Fatalf("join rows: %+v", d.LogEntryPeople)
+	if len(d.EntryPeople) != 2 || d.EntryPeople[0].PersonID != newAlice || d.EntryPeople[1].PersonID != existingBob {
+		t.Fatalf("join rows: %+v", d.EntryPeople)
 	}
 	if len(d.Commitments) != 1 || d.Commitments[0].PersonID != existingBob || d.Commitments[0].ID == c {
 		t.Fatalf("commitments: %+v", d.Commitments)
@@ -161,10 +161,10 @@ func TestPlanImportRemapsIDs(t *testing.T) {
 	if len(d.GoalCheckins) != 1 || d.GoalCheckins[0].GoalID != newG {
 		t.Fatalf("checkins: %+v", d.GoalCheckins)
 	}
-	if *d.Wins[0].GoalID != newG || *d.Wins[0].LogEntryID != newLE {
+	if *d.Wins[0].GoalID != newG || *d.Wins[0].EntryID != newLE {
 		t.Fatal("win 1 links not remapped")
 	}
-	if d.Wins[1].GoalID != nil || d.Wins[1].LogEntryID != nil {
+	if d.Wins[1].GoalID != nil || d.Wins[1].EntryID != nil {
 		t.Fatal("win 2 should be unlinked")
 	}
 	if !plan.mergedPeople[existingBob] {

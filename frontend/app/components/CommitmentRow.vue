@@ -9,7 +9,7 @@ const props = withDefaults(defineProps<{ c: Commitment; showPerson?: boolean; me
 const actions = useActions()
 /** Work on an "I owe" commitment as a task, linked to it. */
 async function toTask(start: boolean) {
-  const t = await actions.addTask({ title: props.c.text.slice(0, 200), commitmentId: props.c.id, start }).catch(() => undefined)
+  const t = await actions.createEntry({ text: props.c.text, commitmentId: props.c.id, personIds: [props.c.personId], status: start ? 'active' : 'open' }).catch(() => undefined)
   if (t) useToasts().info(start ? "Started. It is on the Now tab." : "Added for later today.")
 }
 const me = useMe()

@@ -1,7 +1,7 @@
--- name: SearchLogEntries :many
-select id, date, text from log_entries
-where user_id = @user_id and deleted_at is null and search @@ to_tsquery('simple', @q::text)
-order by date desc, created_at desc limit @lim;
+-- name: SearchEntries :many
+select id, date, text, status from entries
+where user_id = @user_id and deleted_at is null and status <> 'dropped' and search @@ to_tsquery('simple', @q::text)
+order by (status <> 'done') desc, date desc, created_at desc limit @lim;
 
 -- name: SearchCommitments :many
 select c.id, c.text, c.direction, c.status, c.person_id, p.name as person_name from commitments c

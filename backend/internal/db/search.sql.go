@@ -108,6 +108,50 @@ func (q *Queries) SearchCommitments(ctx context.Context, arg SearchCommitmentsPa
 	return items, nil
 }
 
+const searchEntries = `-- name: SearchEntries :many
+select id, date, text, status from entries
+where user_id = $1 and deleted_at is null and status <> 'dropped' and search @@ to_tsquery('simple', $2::text)
+order by (status <> 'done') desc, date desc, created_at desc limit $3
+`
+
+type SearchEntriesParams struct {
+	UserID uuid.UUID `json:"-"`
+	Q      string    `json:"q"`
+	Lim    int32     `json:"lim"`
+}
+
+type SearchEntriesRow struct {
+	ID     uuid.UUID  `json:"id"`
+	Date   dates.Date `json:"date"`
+	Text   string     `json:"text"`
+	Status string     `json:"status"`
+}
+
+func (q *Queries) SearchEntries(ctx context.Context, arg SearchEntriesParams) ([]SearchEntriesRow, error) {
+	rows, err := q.db.Query(ctx, searchEntries, arg.UserID, arg.Q, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchEntriesRow{}
+	for rows.Next() {
+		var i SearchEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Date,
+			&i.Text,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchGoals = `-- name: SearchGoals :many
 select id, title, status from goals
 where user_id = $1 and deleted_at is null and search @@ to_tsquery('simple', $2::text)
@@ -136,44 +180,6 @@ func (q *Queries) SearchGoals(ctx context.Context, arg SearchGoalsParams) ([]Sea
 	for rows.Next() {
 		var i SearchGoalsRow
 		if err := rows.Scan(&i.ID, &i.Title, &i.Status); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const searchLogEntries = `-- name: SearchLogEntries :many
-select id, date, text from log_entries
-where user_id = $1 and deleted_at is null and search @@ to_tsquery('simple', $2::text)
-order by date desc, created_at desc limit $3
-`
-
-type SearchLogEntriesParams struct {
-	UserID uuid.UUID `json:"-"`
-	Q      string    `json:"q"`
-	Lim    int32     `json:"lim"`
-}
-
-type SearchLogEntriesRow struct {
-	ID   uuid.UUID  `json:"id"`
-	Date dates.Date `json:"date"`
-	Text string     `json:"text"`
-}
-
-func (q *Queries) SearchLogEntries(ctx context.Context, arg SearchLogEntriesParams) ([]SearchLogEntriesRow, error) {
-	rows, err := q.db.Query(ctx, searchLogEntries, arg.UserID, arg.Q, arg.Lim)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SearchLogEntriesRow{}
-	for rows.Next() {
-		var i SearchLogEntriesRow
-		if err := rows.Scan(&i.ID, &i.Date, &i.Text); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

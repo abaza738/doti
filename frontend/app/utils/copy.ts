@@ -1,4 +1,4 @@
-import type { Commitment, Goal, LogEntry, Win } from '~/types'
+import type { Commitment, Entry, Goal, Win } from '~/types'
 
 /** Wins grouped by goal (in goal order), unlinked last.
  * "- <text>. Impact: <impact> (<YYYY-MM-DD>)", Impact omitted when empty. */
@@ -34,7 +34,7 @@ export function oneOnOneText(p: {
   date: string
   iOwe: Pick<Commitment, 'text' | 'dueDate'>[]
   theyOwe: Pick<Commitment, 'text' | 'dueDate'>[]
-  entries: Pick<LogEntry, 'date' | 'text'>[]
+  entries: Pick<Entry, 'date' | 'text'>[]
 }): string {
   const lines = [`1:1 with ${p.name}, ${p.date}`, 'I owe:']
   for (const c of p.iOwe) lines.push(`- ${c.text}${c.dueDate ? ` (due ${c.dueDate})` : ''}`)

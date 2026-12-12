@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // A log entry in review step 3: "Save as win" asks for goal and impact first.
-import type { Goal, LogEntry, Person } from '~/types'
+import type { Goal, Entry, Person } from '~/types'
 import { isTemp } from '~/composables/useActions'
 
-const props = defineProps<{ entry: LogEntry; goals: Goal[]; people: Map<string, Person> }>()
+const props = defineProps<{ entry: Entry; goals: Goal[]; people: Map<string, Person> }>()
 const actions = useActions()
 const open = ref(false)
 const goalId = ref('')
@@ -11,6 +11,7 @@ const impact = ref('')
 const goalSelect = ref<HTMLSelectElement>()
 
 function start() {
+  goalId.value = props.goals.find(g => g.id === props.entry.goalId)?.id ?? ''
   open.value = true
   nextTick(() => goalSelect.value?.focus())
 }

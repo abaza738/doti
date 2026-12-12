@@ -1,38 +1,47 @@
 <script setup lang="ts">
-// Edit a task and the sessions that make up its time.
-import type { Goal, Page, Task, TaskSession } from '~/types'
+// Edit an entry, finished or not, and the sessions that make up its time.
+import type { Entry, Goal, Page, WorkSession } from '~/types'
 import { ApiFailure } from '~/composables/useApi'
 import { atOnOrAfter, clockTime, formatDuration } from '~/utils/time'
 import { toDay } from '~/utils/dates'
+import { check, entrySchema } from '~/utils/schemas'
 
-const props = defineProps<{ taskId: string }>()
+const props = defineProps<{ entryId: string }>()
 const open = defineModel<boolean>('open', { required: true })
 const data = useData()
 const actions = useActions()
 const me = useMe()
-const task = data.query<Task>(`/api/tasks/${props.taskId}`, {}, ['tasks'])
-const sessions = data.query<Page<TaskSession>>(`/api/tasks/${props.taskId}/sessions`, {}, ['tasks'])
+const entry = data.query<Entry>(`/api/entries/${props.entryId}`, {}, ['entries'])
+const sessions = data.query<Page<WorkSession>>(`/api/entries/${props.entryId}/sessions`, {}, ['entries'])
 const goals = data.list<Goal>('goals', { status: 'active' })
 
-const form = reactive({ title: '', tags: [] as string[], goalId: '', estimate: '' })
-// Filled once per opening: later news about the task must not undo what is being typed.
+const done = computed(() => entry.data?.status === 'done')
+
+const form = reactive({ text: '', date: '', personIds: [] as string[], tags: [] as string[], goalId: '', estimate: '' as number | '', notes: '' })
+const creatingPerson = ref(false)
+const tagInput = ref<{ commit: () => void }>()
+const formErrors = ref<Record<string, string>>({})
+// Filled once per opening: later news about the entry must not undo what is being typed.
 let filled = false
 function fill() {
-  const t = task.data
-  if (!t || filled) return
+  const e = entry.data
+  if (!e || filled) return
   filled = true
-  Object.assign(form, { title: t.title, tags: [...t.tags], goalId: t.goalId ?? '', estimate: t.estimateMin ? String(t.estimateMin) : '' })
+  formErrors.value = {}
+  Object.assign(form, {
+    text: e.text, date: e.date, personIds: [...e.personIds], tags: [...e.tags], goalId: e.goalId ?? '', estimate: e.estimateMin ?? '', notes: e.notes ?? '',
+  })
 }
-watch(() => task.data, fill, { immediate: true })
+watch(() => entry.data, fill, { immediate: true })
 watch(open, (o) => { if (o) { filled = false; fill() } })
-const titleError = ref('')
 async function save() {
-  titleError.value = form.title.trim() ? '' : 'Required'
-  if (titleError.value) return
-  const saved = await actions.updateTask(props.taskId, {
-    title: form.title, tags: form.tags, goalId: form.goalId || null, estimateMin: form.estimate ? Number(form.estimate) : null,
-  }).catch(() => undefined)
-  if (saved) open.value = false
+  if (creatingPerson.value) return
+  tagInput.value?.commit()
+  const r = check(entrySchema, { ...form, goalId: form.goalId || null, estimateMin: form.estimate === '' ? null : form.estimate })
+  formErrors.value = r.ok ? {} : r.errors
+  if (!r.ok) return
+  const { date, ...rest } = r.data // unfinished, its day is set by moving it, not here
+  if (await actions.updateEntry(props.entryId, done.value ? r.data : rest).catch(() => undefined)) open.value = false
 }
 
 // sessions: shown as date + local times; an end before the start means the next day
@@ -43,7 +52,7 @@ function message(e: unknown, field = 'endedAt') {
   if (e instanceof ApiFailure) return e.fields[field] ?? e.fields.startedAt ?? e.message
   return 'Something went wrong. Try again.'
 }
-async function changeSession(s: TaskSession, part: 'date' | 'from' | 'to', value: string) {
+async function changeSession(s: WorkSession, part: 'date' | 'from' | 'to', value: string) {
   if (!value) return
   const d = part === 'date' ? value : day(s.startedAt)
   const from = part === 'from' ? value : clockTime(s.startedAt)
@@ -65,41 +74,60 @@ async function addTime() {
   const startedAt = toIso(add.date, add.from)
   const endedAt = atOnOrAfter(startedAt, add.to)!
   try {
-    await actions.addSession(props.taskId, startedAt, endedAt)
+    await actions.addSession(props.entryId, startedAt, endedAt)
     Object.assign(add, { from: '', to: '' })
   } catch (e) {
     errors.set('add', message(e))
   }
 }
-const seconds = (s: TaskSession) => Math.max(0, ((s.endedAt ? Date.parse(s.endedAt) : Date.now()) - Date.parse(s.startedAt)) / 1000)
+const seconds = (s: WorkSession) => Math.max(0, ((s.endedAt ? Date.parse(s.endedAt) : Date.now()) - Date.parse(s.startedAt)) / 1000)
 </script>
 
 <template>
-  <AppDialog v-model:open="open" title="Edit task" wide>
+  <AppDialog v-model:open="open" :title="done ? 'Edit log entry' : 'Edit task'" wide>
     <form class="flex flex-col gap-3" novalidate @submit.prevent="save">
       <div>
-        <label for="task-edit-title" class="label">Title</label>
-        <input id="task-edit-title" v-model="form.title" class="field" maxlength="200" :aria-invalid="!!titleError">
-        <p v-if="titleError" class="field-error">{{ titleError }}</p>
+        <label for="entry-text" class="label">Text</label>
+        <input id="entry-text" v-model="form.text" class="field" maxlength="1000" :aria-invalid="!!formErrors.text">
+        <p v-if="formErrors.text" class="field-error">{{ formErrors.text }}</p>
       </div>
-      <div class="grid gap-3 sm:grid-cols-[1fr_1fr_120px]">
+      <div class="grid gap-3 sm:grid-cols-2">
         <div>
-          <label for="task-edit-tags" class="label">Tags</label>
-          <TagInput id="task-edit-tags" v-model="form.tags" />
+          <label for="entry-people" class="label">People</label>
+          <PersonPicker id="entry-people" v-model="form.personIds" v-model:creating="creatingPerson" :invalid="!!formErrors.personIds" />
+          <p v-if="formErrors.personIds" class="field-error">{{ formErrors.personIds }}</p>
         </div>
         <div>
-          <label for="task-edit-goal" class="label">Goal</label>
-          <select id="task-edit-goal" v-model="form.goalId" class="field">
+          <label for="entry-tags" class="label">Tags</label>
+          <TagInput id="entry-tags" ref="tagInput" v-model="form.tags" />
+          <p v-if="formErrors.tags" class="field-error">{{ formErrors.tags }}</p>
+        </div>
+        <div>
+          <label for="entry-goal" class="label">Goal</label>
+          <select id="entry-goal" v-model="form.goalId" class="field">
             <option value="">No goal</option>
             <option v-for="g in goals.items" :key="g.id" :value="g.id">{{ g.title }}</option>
           </select>
         </div>
-        <div>
-          <label for="task-edit-estimate" class="label">Estimate (min)</label>
-          <input id="task-edit-estimate" v-model="form.estimate" type="number" min="1" max="1440" class="field">
+        <div v-if="done">
+          <label for="entry-date" class="label">Date</label>
+          <input id="entry-date" v-model="form.date" type="date" class="field" :aria-invalid="!!formErrors.date">
+          <p v-if="formErrors.date" class="field-error">{{ formErrors.date }}</p>
+        </div>
+        <div v-else>
+          <label for="entry-estimate" class="label">Estimate (min)</label>
+          <input id="entry-estimate" v-model="form.estimate" type="number" min="1" max="1440" class="field" :aria-invalid="!!formErrors.estimateMin">
+          <p v-if="formErrors.estimateMin" class="field-error">{{ formErrors.estimateMin }}</p>
         </div>
       </div>
-      <div class="flex justify-end"><button type="submit" class="btn btn-primary">Save</button></div>
+      <div>
+        <label for="entry-notes" class="label">Notes</label>
+        <textarea id="entry-notes" v-model="form.notes" class="field" rows="3" maxlength="5000" />
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" class="btn btn-secondary" @click="open = false">Cancel</button>
+        <button type="submit" class="btn btn-primary" :disabled="creatingPerson">Save</button>
+      </div>
     </form>
 
     <section class="mt-5">

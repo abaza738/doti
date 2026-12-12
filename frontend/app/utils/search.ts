@@ -7,7 +7,13 @@ export interface SearchGroup { label: string; hits: SearchHit[] }
  * makes that page scroll to the item and flash it. */
 export function searchGroups(r: SearchResults, formatDay: (d: string) => string): SearchGroup[] {
   const groups: SearchGroup[] = [
-    { label: 'Log entries', hits: r.logEntries.map(e => ({ key: 'l' + e.id, to: `/log?highlight=${e.id}`, text: e.text, meta: formatDay(e.date) })) },
+    {
+      label: 'Tasks',
+      hits: r.entries.filter(e => e.status !== 'done').map(e => ({
+        key: 'l' + e.id, to: `/now?highlight=${e.id}`, text: e.text, meta: e.status === 'active' ? 'Running' : e.status === 'parked' ? 'Parked' : formatDay(e.date),
+      })),
+    },
+    { label: 'Log entries', hits: r.entries.filter(e => e.status === 'done').map(e => ({ key: 'l' + e.id, to: `/log?highlight=${e.id}`, text: e.text, meta: formatDay(e.date) })) },
     {
       label: 'Commitments',
       hits: r.commitments.map(c => ({
