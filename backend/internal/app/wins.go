@@ -339,6 +339,12 @@ func (a *App) reviewFor(w http.ResponseWriter, r *http.Request, ws dates.Date, c
 	if err != nil {
 		return err
 	}
+	parked := "parked"
+	dd := a.day(r)
+	parkedTasks, err := a.q.ListTasks(ctx, db.ListTasksParams{Now: dd.now, DayFrom: dd.from, DayTo: dd.to, UserID: u.ID, Status: &parked, Lim: 200})
+	if err != nil {
+		return err
+	}
 	var review any
 	if rv, err := a.q.GetWeeklyReviewByWeek(ctx, db.GetWeeklyReviewByWeekParams{WeekStart: ws, UserID: u.ID}); err == nil {
 		review = rv
@@ -358,6 +364,6 @@ func (a *App) reviewFor(w http.ResponseWriter, r *http.Request, ws dates.Date, c
 		"weekStart": ws, "weekEnd": end, "today": today, "month": today.MonthKey(),
 		"iOwe": owe, "theyOwe": owed, "commitmentsCreated": createdThisWeek,
 		"logEntries": entries, "goals": goals, "stats": stats, "review": review,
-		"previousWeekStart": prev, "previousWeekSkipped": prevSkipped,
+		"previousWeekStart": prev, "previousWeekSkipped": prevSkipped, "parkedTasks": parkedTasks,
 	})
 }

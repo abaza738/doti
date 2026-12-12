@@ -2,10 +2,7 @@
 -include .env
 export
 
-.PHONY: dev run test test-unit lint sqlc seed build
-
-dev: ## run the API with live reload on :8080
-	go run github.com/air-verse/air@v1.62.0
+.PHONY: run test test-unit lint sqlc seed build
 
 run:
 	go run ./cmd/api

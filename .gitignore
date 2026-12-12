@@ -6,6 +6,5 @@ dist
 *.log
 frontend/test-results
 frontend/playwright-report
-backend/tmp
 backend/bin
 deploy/backups

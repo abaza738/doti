@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ middleware: () => navigateTo('/log') })
+definePageMeta({ middleware: () => navigateTo('/now') })
 </script>
 
 <template>

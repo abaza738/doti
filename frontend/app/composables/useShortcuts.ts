@@ -1,8 +1,8 @@
 import type { Ref } from 'vue'
 
 // Every keyboard shortcut in the app. ShortcutsDialog lists them.
-const GO: Record<string, string> = { l: '/log', p: '/people', o: '/goals', w: '/wins', r: '/review', s: '/settings' }
-const TABS = ['/log', '/people', '/goals', '/wins', '/review']
+const GO: Record<string, string> = { n: '/now', l: '/log', p: '/people', o: '/goals', w: '/wins', r: '/review', s: '/settings', f: '/focus' }
+const TABS = ['/now', '/log', '/people', '/goals', '/wins', '/review']
 
 /** Overlays opened from the keyboard or the command palette. SPA only, so module state is safe. */
 export const overlays = {
@@ -26,6 +26,13 @@ export function focusNew(tries = 30) {
   const el = document.querySelector<HTMLElement>('[data-shortcut="new"]')
   if (el) el.focus()
   else if (tries > 0) requestAnimationFrame(() => focusNew(tries - 1))
+}
+
+/** Open Focus full screen. Fullscreen needs the user's own click or key, so
+ * it is asked for here, before the page changes. */
+export function openFocus() {
+  document.documentElement.requestFullscreen?.().catch(() => {})
+  return navigateTo('/focus')
 }
 
 export function quickLog() {
@@ -105,7 +112,8 @@ export function useShortcuts() {
     if (pendingG && Date.now() - pendingG < 1200 && GO[e.key]) {
       e.preventDefault()
       pendingG = 0
-      navigateTo(GO[e.key]!)
+      if (e.key === 'f') openFocus()
+      else navigateTo(GO[e.key]!)
       return
     }
     pendingG = 0
@@ -130,7 +138,7 @@ export function useShortcuts() {
         return
     }
     if (e.shiftKey && e.key !== '?') return
-    if (/^[1-5]$/.test(e.key)) {
+    if (/^[1-6]$/.test(e.key)) {
       e.preventDefault()
       navigateTo(TABS[Number(e.key) - 1]!)
       return

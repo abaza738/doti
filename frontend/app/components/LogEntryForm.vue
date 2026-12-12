@@ -5,6 +5,7 @@ const me = useMe()
 const actions = useActions()
 const text = ref('')
 const date = ref(me.today)
+watch(() => me.today, (d, before) => { if (date.value === before) date.value = d }) // left open overnight
 const personIds = ref<string[]>([])
 const creatingPerson = ref(false)
 const tags = ref<string[]>([])

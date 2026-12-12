@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Ctrl+K: commands, then search results for the same text.
 import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
-import type { SearchResults } from '~/types'
+import type { NowData, SearchResults } from '~/types'
 import { searchGroups } from '~/utils/search'
 import { formatDay } from '~/utils/dates'
 
@@ -13,17 +13,31 @@ const uid = useId()
 interface Item { key: string; label: string; meta?: string; keys?: string; run: () => void }
 interface Group { label: string; items: Item[] }
 
+const actions = useActions()
 const go = (to: string) => () => navigateTo(to)
+async function startNext() {
+  const found = await api.get<NowData>('/api/now').catch(() => null)
+  if (!found) return void useToasts().error("Can't reach the server.")
+  const next = found.queue[0]
+  if (next) actions.transitionTask(next.id, 'active').catch(() => {})
+  else useToasts().info('Nothing in the queue.')
+}
 const goNew = (to: string) => async () => {
   await navigateTo(to)
   focusNew()
 }
 const commands: Item[] = [
-  { key: 'log', label: 'Go to Daily log', keys: '1', run: go('/log') },
-  { key: 'people', label: 'Go to People', keys: '2', run: go('/people') },
-  { key: 'goals', label: 'Go to Goals', keys: '3', run: go('/goals') },
-  { key: 'wins', label: 'Go to Review evidence', keys: '4', run: go('/wins') },
-  { key: 'review', label: 'Go to Weekly review', keys: '5', run: go('/review') },
+  { key: 'now', label: 'Go to Now', keys: '1', run: go('/now') },
+  { key: 'focus', label: 'Open Focus', keys: 'g f', run: openFocus },
+  { key: 'log', label: 'Go to Daily log', keys: '2', run: go('/log') },
+  { key: 'people', label: 'Go to People', keys: '3', run: go('/people') },
+  { key: 'goals', label: 'Go to Goals', keys: '4', run: go('/goals') },
+  { key: 'wins', label: 'Go to Review evidence', keys: '5', run: go('/wins') },
+  { key: 'review', label: 'Go to Weekly review', keys: '6', run: go('/review') },
+  { key: 'new-task', label: 'Add for later today', run: goNew('/now') },
+  { key: 'clock-in', label: 'Clock in', run: () => { actions.clockIn().catch(() => {}) } },
+  { key: 'clock-out', label: 'Clock out', run: () => { actions.clockOut().catch(() => {}) } },
+  { key: 'start-next', label: 'Start next task', run: startNext },
   { key: 'settings', label: 'Go to Settings', keys: 'g s', run: go('/settings') },
   { key: 'new-log', label: 'New log entry', keys: 'c', run: quickLog },
   { key: 'new-commitment', label: 'New commitment', run: goNew('/people') },

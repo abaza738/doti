@@ -3,9 +3,13 @@ select le.id, le.date, le.text, le.tags, le.created_at, le.updated_at,
   coalesce((select array_agg(lep.person_id order by p.name)
             from log_entry_people lep join people p on p.id = lep.person_id and p.deleted_at is null
             where lep.log_entry_id = le.id), '{}')::uuid[] as person_ids,
-  win.id as win_id
+  win.id as win_id,
+  tk.id as task_id,
+  coalesce((select sum(overlap_seconds(s.started_at, coalesce(s.ended_at, now()), '-infinity', 'infinity'))
+            from task_sessions s where s.task_id = tk.id and s.deleted_at is null), 0)::int as task_seconds
 from log_entries le
 left join wins win on win.log_entry_id = le.id and win.deleted_at is null
+left join tasks tk on tk.log_entry_id = le.id and tk.deleted_at is null
 where le.user_id = @user_id and le.deleted_at is null
   and (sqlc.narg(date_from)::date is null or le.date >= sqlc.narg(date_from))
   and (sqlc.narg(date_to)::date is null or le.date <= sqlc.narg(date_to))
@@ -20,9 +24,13 @@ select le.id, le.date, le.text, le.tags, le.created_at, le.updated_at,
   coalesce((select array_agg(lep.person_id order by p.name)
             from log_entry_people lep join people p on p.id = lep.person_id and p.deleted_at is null
             where lep.log_entry_id = le.id), '{}')::uuid[] as person_ids,
-  win.id as win_id
+  win.id as win_id,
+  tk.id as task_id,
+  coalesce((select sum(overlap_seconds(s.started_at, coalesce(s.ended_at, now()), '-infinity', 'infinity'))
+            from task_sessions s where s.task_id = tk.id and s.deleted_at is null), 0)::int as task_seconds
 from log_entries le
 left join wins win on win.log_entry_id = le.id and win.deleted_at is null
+left join tasks tk on tk.log_entry_id = le.id and tk.deleted_at is null
 where le.id = @id and le.user_id = @user_id and le.deleted_at is null;
 
 -- name: CreateLogEntry :one

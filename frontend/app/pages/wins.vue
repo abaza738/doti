@@ -35,6 +35,7 @@ useHighlight(() => wins.value.status === 'ready')
 
 // add form
 const form = reactive({ text: '', impact: '', goalId: '', date: me.today, tags: [] as string[] })
+watch(() => me.today, (d, before) => { if (form.date === before) form.date = d }) // left open overnight
 const errors = ref<Record<string, string>>({})
 const textInput = ref<HTMLInputElement>()
 const tagInput = ref<{ commit: () => void }>()

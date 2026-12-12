@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -30,6 +31,7 @@ type App struct {
 	oauth   map[string]*oauth2.Config
 	openapi []byte
 	now     func() time.Time
+	writes  sync.Map // user id -> *sync.Mutex, see lockUser
 	routes  []string // registered patterns, checked against openapi.yaml in tests
 }
 
@@ -137,6 +139,23 @@ func (a *App) Handler() http.Handler {
 	auth("POST /api/weekly-reviews/{id}/restore", a.restoreWeeklyReview)
 	auth("GET /api/review/current", a.reviewCurrent)
 	auth("GET /api/review/week", a.reviewWeek)
+
+	auth("GET /api/now", a.getNow)
+	auth("GET /api/tasks", a.listTasks)
+	auth("POST /api/tasks", a.createTask)
+	auth("POST /api/tasks/reorder", a.reorderTasks)
+	auth("GET /api/tasks/{id}", a.getTask)
+	auth("PATCH /api/tasks/{id}", a.updateTask)
+	auth("DELETE /api/tasks/{id}", a.deleteTask)
+	auth("POST /api/tasks/{id}/restore", a.restoreTask)
+	auth("POST /api/tasks/{id}/transition", a.transitionTask)
+	auth("GET /api/tasks/{id}/sessions", a.listTaskSessions)
+	auth("POST /api/tasks/{id}/sessions", a.addTaskSession)
+	auth("PATCH /api/task-sessions/{id}", a.updateTaskSession)
+	auth("DELETE /api/task-sessions/{id}", a.deleteTaskSession)
+	auth("POST /api/task-sessions/{id}/restore", a.restoreTaskSession)
+	auth("POST /api/clock/in", a.clockIn)
+	auth("POST /api/clock/out", a.clockOut)
 
 	auth("GET /api/export.json", a.exportJSON)
 	auth("GET /api/export.zip", a.exportZIP)
@@ -288,6 +307,15 @@ func (a *App) csrf(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// lockUser lets one write per user run at a time. A PATCH reads the row, applies
+// the body and writes the row back, so two at once would lose one's change.
+// ponytail: in-memory, single instance, like Hub; use pg_advisory_lock with several replicas.
+func (a *App) lockUser(id uuid.UUID) (unlock func()) {
+	m, _ := a.writes.LoadOrStore(id, &sync.Mutex{})
+	m.(*sync.Mutex).Lock()
+	return m.(*sync.Mutex).Unlock
 }
 
 // publish tells every open event stream of the user that a resource changed.

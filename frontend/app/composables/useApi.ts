@@ -42,6 +42,10 @@ export function useApi() {
         credentials: 'include',
         ignoreResponseError: true,
         retry: 0,
+        // a request that never ends would hold up the ones queued behind it
+        timeout: path === '/api/import' ? 180_000 : 30_000,
+        // lets a save finish after the page is closed; browsers cap the body at 64 KB
+        keepalive: write && JSON.stringify(opts.body ?? {}).length < 16_000,
       }) as unknown as Response
     } catch (e) {
       if (unloading) throw new ApiFailure(0, 'network', 'Page is closing.') // the browser cancelled it
@@ -49,11 +53,10 @@ export function useApi() {
       console.error(`[api] ${method} ${path} failed to reach the server`, e)
       throw new ApiFailure(0, 'network', "Can't reach the server.")
     }
-    conn.markOnline()
     const requestId = res.headers.get('X-Request-ID') ?? ''
     const data = (res as unknown as { _data?: unknown })._data
     if (res.status === 401 && path !== '/api/me') {
-      await navigateTo('/sign-in')
+      location.assign('/sign-in') // a fresh start, so nothing of this session stays in memory
     }
     if (res.status >= 400) {
       const err = (data as { error?: ApiError } | undefined)?.error

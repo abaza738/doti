@@ -21,6 +21,15 @@ type AuthIdentity struct {
 	CreatedAt      time.Time `json:"createdAt"`
 }
 
+type ClockPeriod struct {
+	ID        uuid.UUID  `json:"id"`
+	UserID    uuid.UUID  `json:"-"`
+	StartedAt time.Time  `json:"startedAt"`
+	EndedAt   *time.Time `json:"endedAt"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+}
+
 type Commitment struct {
 	ID          uuid.UUID   `json:"id"`
 	UserID      uuid.UUID   `json:"-"`
@@ -109,6 +118,37 @@ type Session struct {
 	ExpiresAt  time.Time `json:"expiresAt"`
 	UserAgent  string    `json:"userAgent"`
 	Ip         string    `json:"ip"`
+}
+
+type Task struct {
+	ID           uuid.UUID   `json:"id"`
+	UserID       uuid.UUID   `json:"-"`
+	Title        string      `json:"title"`
+	Notes        *string     `json:"notes"`
+	Tags         []string    `json:"tags"`
+	GoalID       *uuid.UUID  `json:"goalId"`
+	CommitmentID *uuid.UUID  `json:"commitmentId"`
+	LogEntryID   *uuid.UUID  `json:"logEntryId"`
+	EstimateMin  *int32      `json:"estimateMin"`
+	Status       string      `json:"status"`
+	PlannedFor   dates.Date  `json:"plannedFor"`
+	ParkUntil    *dates.Date `json:"parkUntil"`
+	SortOrder    int32       `json:"sortOrder"`
+	CompletedAt  *time.Time  `json:"completedAt"`
+	CreatedAt    time.Time   `json:"createdAt"`
+	UpdatedAt    time.Time   `json:"updatedAt"`
+	DeletedAt    *time.Time  `json:"-"`
+}
+
+type TaskSession struct {
+	ID        uuid.UUID  `json:"id"`
+	UserID    uuid.UUID  `json:"-"`
+	TaskID    uuid.UUID  `json:"taskId"`
+	StartedAt time.Time  `json:"startedAt"`
+	EndedAt   *time.Time `json:"endedAt"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+	DeletedAt *time.Time `json:"-"`
 }
 
 type User struct {

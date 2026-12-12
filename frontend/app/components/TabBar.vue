@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 const { badges } = storeToRefs(useBadges())
 const route = useRoute()
 const tabs = computed(() => [
+  { to: '/now', label: 'Now', count: badges.value.tasksLeftover, hint: 'left over from earlier days' },
   { to: '/log', label: 'Daily log' },
   { to: '/people', label: 'People', count: badges.value.overdueIOwe, hint: 'overdue' },
   { to: '/goals', label: 'Goals', count: badges.value.goalsMissingCheckin, hint: 'without a check-in this month' },

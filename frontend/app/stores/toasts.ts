@@ -5,6 +5,7 @@ export interface Toast {
   message: string
   kind: 'info' | 'error'
   action?: { label: string; run: () => void }
+  sticky?: boolean // stays until dismissed
 }
 
 let seq = 0
@@ -14,8 +15,9 @@ export const useToasts = defineStore('toasts', () => {
 
   function show(t: Omit<Toast, 'id'>, ms = 6000) {
     const id = ++seq
-    toasts.value = [...toasts.value.slice(-2), { ...t, id }]
-    setTimeout(() => dismiss(id), ms)
+    const old = new Set(toasts.value.filter(x => !x.sticky).slice(0, -2))
+    toasts.value = [...toasts.value.filter(x => !old.has(x)), { ...t, id }]
+    if (!t.sticky) setTimeout(() => dismiss(id), ms)
     return id
   }
   function dismiss(id: number) {
@@ -26,14 +28,17 @@ export const useToasts = defineStore('toasts', () => {
   /** "Deleted. Undo" for 6 seconds. */
   const undo = (message: string, run: () => void) => show({ message, kind: 'info', action: { label: 'Undo', run } })
 
-  /** Runs the newest toast's action (Ctrl+Z). Returns false when there is none. */
+  /** A save that did not go through. Stays up, because it holds what the user typed. */
+  const retry = (message: string, run: () => void) => show({ message, kind: 'error', sticky: true, action: { label: 'Try again', run } })
+
+  /** Runs the newest Undo (Ctrl+Z). Returns false when there is none. */
   function undoLast() {
-    const t = toasts.value.findLast(t => t.action)
+    const t = toasts.value.findLast(t => t.action?.label === 'Undo')
     if (!t) return false
     t.action!.run()
     dismiss(t.id)
     return true
   }
 
-  return { toasts, show, dismiss, error, info, undo, undoLast }
+  return { toasts, show, dismiss, error, info, undo, retry, undoLast }
 })

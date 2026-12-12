@@ -8,10 +8,12 @@ export default {
       meta: ['var(--fs-meta)', { lineHeight: 'var(--lh-meta)' }],
       body: ['var(--fs-body)', { lineHeight: 'var(--lh-body)' }],
       section: ['var(--fs-section)', { lineHeight: 'var(--lh-section)' }],
-      title: ['var(--fs-title)', { lineHeight: 'var(--lh-title)', letterSpacing: '-0.01em' }],
+      title: ['var(--fs-title)', { lineHeight: 'var(--lh-title)', letterSpacing: '-0.02em' }],
     },
     fontFamily: {
-      sans: ['Geist', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+      sans: ['Funnel Sans', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+      // Titles and headline figures.
+      display: ['Funnel Display', 'Funnel Sans', 'system-ui', 'sans-serif'],
     },
     extend: {
       colors: {
@@ -21,6 +23,7 @@ export default {
         ink: 'var(--ink)',
         muted: 'var(--muted)',
         line: 'var(--line)',
+        chrome: 'var(--chrome)',
         accent: 'var(--accent)',
         'accent-text': 'var(--accent-text)',
       },

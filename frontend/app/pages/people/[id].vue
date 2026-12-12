@@ -8,7 +8,6 @@ const id = computed(() => String(route.params.id))
 const data = useData()
 const me = useMe()
 const actions = useActions()
-const toasts = useToasts()
 const people = data.list<Person>('people')
 const person = computed(() => people.items.find(p => p.id === id.value))
 const peopleById = computed(() => new Map(people.items.map(p => [p.id, p])))
@@ -19,16 +18,10 @@ const editOpen = ref(false)
 const prepOpen = ref(false)
 const deleteOpen = ref(false)
 const blockedOpen = ref(false)
-const notes = ref('')
-watch(person, p => { if (p && document.activeElement?.id !== 'person-notes') notes.value = p.notes ?? '' }, { immediate: true })
-
-async function saveNotes() {
-  if (!person.value || (person.value.notes ?? '') === notes.value.trim()) return
-  if (notes.value.length > 1000) return toasts.error('Notes must be 1000 characters or fewer')
-  try {
-    await actions.updatePerson(person.value.id, { notes: notes.value })
-  } catch { /* reverted */ }
-}
+const { text: notes, field: notesField } = useAutosave(
+  () => person.value?.id, () => person.value?.notes ?? '',
+  (pid, text) => actions.updatePerson(pid, { notes: text }).catch(() => {}),
+)
 
 function askDelete() {
   if (allCommitments.value.items.length) blockedOpen.value = true
@@ -85,7 +78,7 @@ async function toggleArchive() {
           <div class="flex flex-col gap-3">
             <div class="card p-3">
               <label for="person-notes" class="label">Notes</label>
-              <textarea id="person-notes" v-model="notes" class="field" rows="4" maxlength="1000" placeholder="Prefers Slack over email" @blur="saveNotes" />
+              <textarea id="person-notes" v-model="notes" class="field" rows="4" maxlength="1000" placeholder="Prefers Slack over email" v-bind="notesField" />
             </div>
             <section class="card p-3" aria-labelledby="recent-h">
               <h2 id="recent-h" class="text-section font-semibold">Recent log entries</h2>

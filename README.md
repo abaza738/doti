@@ -4,6 +4,8 @@ A personal work tracker for one person: what you did, what you owe people, what 
 
 ## Features
 
+- Now: tasks for today with start, pause, park and finish, time per task, and clock in/out
+- Focus: a full-screen page with the clock, timer, current and next task
 - Daily log with people, tags, filters, a 12-week heatmap and a workday streak
 - People and commitments in both directions, with due dates, overdue badges and 1:1 prep
 - Goals with monthly check-ins, a stale-goal warning and drag or keyboard reordering
@@ -24,26 +26,21 @@ A personal work tracker for one person: what you did, what you owe people, what 
 
 Requirements: Go 1.27, Node 24, pnpm 10, Docker.
 
-1. Start Postgres:
+1. Start Postgres and the API on `localhost:8080` (restarts on code changes):
    ```sh
-   docker compose -f deploy/docker-compose.dev.yml up -d
+   cp backend/.env.example backend/.env   # set ALLOWED_EMAILS and the OAuth apps
+   docker compose -f deploy/docker-compose.dev.yml up --watch
    ```
-2. Start the API on `localhost:8080`:
-   ```sh
-   cd backend
-   cp .env.example .env   # set ALLOWED_EMAILS and the OAuth apps
-   make dev
-   ```
-3. Start the frontend on `localhost:3000`:
+2. Start the frontend on `localhost:3000`:
    ```sh
    cd frontend
    cp .env.example .env
    pnpm install
    pnpm dev
    ```
-4. Optional sample data for the first `ALLOWED_EMAILS` entry:
+3. Optional sample data for the first `ALLOWED_EMAILS` entry:
    ```sh
-   cd backend && make seed
+   docker compose -f deploy/docker-compose.dev.yml exec api go run ./cmd/seed
    ```
 
 ## Usage

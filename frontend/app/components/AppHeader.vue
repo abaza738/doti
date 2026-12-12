@@ -11,18 +11,18 @@ const initials = computed(() => {
 async function signOut() {
   try {
     await api.post('/auth/logout')
-  } finally {
-    me.me = null
-    await navigateTo('/sign-in')
+    location.assign('/sign-in')
+  } catch (e) {
+    useToasts().error(e instanceof ApiFailure ? e.message : 'Could not sign out.')
   }
 }
 </script>
 
 <template>
-  <header class="bg-card border-b border-line">
+  <header class="chrome">
     <!-- One bar on wide screens; tabs drop to their own row below lg. -->
     <div class="max-w-[1200px] mx-auto px-3 sm:px-4 flex flex-wrap items-center gap-x-3 lg:gap-x-4 lg:h-12">
-      <NuxtLink to="/log" class="font-semibold whitespace-nowrap shrink-0 h-12 lg:h-auto flex items-center">Work Ledger</NuxtLink>
+      <NuxtLink to="/now" class="font-display font-semibold whitespace-nowrap shrink-0 h-12 lg:h-auto flex items-center">Work Ledger</NuxtLink>
       <TabBar class="order-last w-full -mx-2.5 lg:order-none lg:w-auto lg:mx-0 lg:flex-1 min-w-0" />
       <SearchBox class="flex-1 min-w-0 lg:flex-none lg:w-[260px]" />
       <DropdownMenuRoot>

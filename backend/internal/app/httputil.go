@@ -58,10 +58,14 @@ func (a *App) writeError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &ae):
 	case errors.Is(err, pgx.ErrNoRows):
 		ae = errNotFound()
+	case errors.As(err, &pgErr) && pgErr.Code == "23P01": // exclusion constraint on sessions and clock periods
+		ae = errConflict("That time overlaps another session.")
 	case errors.As(err, &pgErr) && pgErr.Code == "23505":
 		ae = errConflict("This conflicts with an existing item.")
 	case errors.As(err, &pgErr) && (pgErr.Code == "23514" || pgErr.Code == "22P02"):
 		ae = &apiError{Status: 400, Code: "validation_failed", Message: "Invalid value."}
+	case r.Context().Err() != nil: // the browser left; nobody reads the answer
+		return
 	default:
 		a.log.ErrorContext(r.Context(), "request failed", "err", err, "request_id", requestID(r))
 		ae = &apiError{Status: 500, Code: "internal", Message: "Something went wrong. Try again."}
@@ -88,9 +92,13 @@ func noContent(w http.ResponseWriter) error {
 // decode reads a JSON body into v. Fields already set on v survive when the
 // body omits them, which is how PATCH works: load, decode over, validate.
 func decode(r *http.Request, v any) error {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 10<<20))
+	const max = 10 << 20
+	body, err := io.ReadAll(io.LimitReader(r.Body, max+1))
 	if err != nil {
 		return errBadRequest("Could not read the request body.")
+	}
+	if len(body) > max {
+		return errBadRequest("That is too large. The limit is 10 MB.")
 	}
 	if len(strings.TrimSpace(string(body))) == 0 {
 		return nil

@@ -1,0 +1,63 @@
+// Durations and running timers. A timer is always "now minus start", never a
+// count of ticks, so it is right after the tab slept or the laptop closed.
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** "0m", "59m", "1h", "1h 05m". */
+export function formatDuration(seconds: number): string {
+  const m = Math.floor(seconds / 60)
+  const h = Math.floor(m / 60)
+  if (h === 0) return `${m}m`
+  return m % 60 === 0 ? `${h}h` : `${h}h ${pad(m % 60)}m`
+}
+
+/** "1:05", "1:02:05". */
+export function formatTimer(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`
+}
+
+/** Server clock minus device clock, in ms. */
+export function offsetFrom(serverNowIso: string, receivedAtMs: number): number {
+  return Date.parse(serverNowIso) - receivedAtMs
+}
+
+/** The offset to use after measuring one. Network delay makes a measurement too
+ * small, so the largest is the truest; a drop of over a second means the
+ * device clock itself moved. Keeps a timer from stepping back on a refetch. */
+export function betterOffset(current: number | null, measured: number): number {
+  return current === null || measured > current || current - measured > 1000 ? measured : current
+}
+
+/** A total that was `seconds` (cut to whole seconds) at serverNow and has been
+ * running since sinceIso, brought up to now. */
+export function countUp(seconds: number, sinceIso: string, serverNowIso: string, nowMs: number, offsetMs: number): number {
+  const at = Date.parse(serverNowIso)
+  const cut = Math.max(0, at - Date.parse(sinceIso)) % 1000 // what the server left off
+  return seconds + Math.max(0, Math.floor((cut + nowMs + offsetMs - at) / 1000))
+}
+
+/** Whole seconds since start, on the server's clock. Never negative. */
+export function elapsedSince(startIso: string, nowMs: number, offsetMs: number): number {
+  return Math.max(0, Math.floor((nowMs + offsetMs - Date.parse(startIso)) / 1000))
+}
+
+/** "17:42", 24-hour, in the device's zone. */
+export function clockTime(iso: string | number): string {
+  const d = new Date(iso)
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** A typed "HH:MM" as the first such moment at or after `sinceIso`, so a stop
+ * time past midnight lands on the next day. Null when it can't be read. */
+export function atOnOrAfter(sinceIso: string, hhmm: string): string | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm)
+  if (!m) return null
+  const since = new Date(sinceIso)
+  const at = new Date(since)
+  at.setHours(Number(m[1]), Number(m[2]), 0, 0)
+  if (at.getTime() < since.getTime() - 60_000) at.setDate(at.getDate() + 1)
+  return (at.getTime() < since.getTime() ? since : at).toISOString()
+}

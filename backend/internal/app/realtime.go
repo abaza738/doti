@@ -2,12 +2,14 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 type Event struct {
@@ -49,9 +51,22 @@ func (h *Hub) Publish(user uuid.UUID, ev Event) {
 	for ch := range h.subs[user] {
 		select {
 		case ch <- ev:
-		default: // slow client: drop; it refetches on reconnect anyway
+		default: // slow client: end its stream; it reconnects and reads everything again
+			delete(h.subs[user], ch)
+			close(ch)
 		}
 	}
+}
+
+// Close ends every stream of a user. Tabs still signed in reconnect; the others
+// find out that their session is over.
+func (h *Hub) Close(user uuid.UUID) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for ch := range h.subs[user] {
+		close(ch)
+	}
+	delete(h.subs, user)
 }
 
 func (a *App) events(w http.ResponseWriter, r *http.Request) error {
@@ -73,11 +88,17 @@ func (a *App) events(w http.ResponseWriter, r *http.Request) error {
 		select {
 		case <-r.Context().Done():
 			return nil
-		case ev := <-ch:
+		case ev, open := <-ch:
+			if !open {
+				return nil
+			}
 			b, _ := json.Marshal(ev)
 			fmt.Fprintf(w, "data: %s\n\n", b)
 		case <-ping.C:
-			fmt.Fprint(w, ": ping\n\n")
+			if _, _, err := a.sessionUser(r); errors.Is(err, pgx.ErrNoRows) {
+				return nil // the session expired
+			}
+			fmt.Fprint(w, "event: ping\ndata: 1\n\n") // the client reconnects when these stop
 		}
 		if err := rc.Flush(); err != nil {
 			return nil

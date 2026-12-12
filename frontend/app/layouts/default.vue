@@ -8,16 +8,19 @@ onMounted(() => badges.refetch())
 </script>
 
 <template>
-  <div class="min-h-dvh flex flex-col">
+  <div class="app-frame min-h-dvh flex flex-col">
     <a href="#main" class="sr-only-focusable fixed left-2 top-2 z-50 btn btn-secondary">Skip to content</a>
     <AppHeader />
-    <div v-if="conn.offline.value" role="alert" class="bg-ink text-bg text-center text-meta font-medium py-2 px-4">
-      Can't reach the server. Retrying.
+    <div class="sheet flex-1 flex flex-col">
+      <div v-if="conn.offline.value" role="alert" class="bg-ink text-bg text-center text-meta font-medium py-2 px-4">
+        Can't reach the server. Retrying.
+      </div>
+      <main id="main" class="flex-1 w-full max-w-[1200px] mx-auto px-3 sm:px-4 pt-4 pb-20">
+        <slot />
+      </main>
     </div>
-    <main id="main" class="flex-1 w-full max-w-[1200px] mx-auto px-3 sm:px-4 pt-4 pb-20">
-      <slot />
-    </main>
     <ToastRegion />
+    <DuckParty />
     <ShortcutsDialog v-model:open="help" />
     <CommandPalette v-model:open="palette" />
     <AppDialog v-model:open="quickLog" title="Log entry">

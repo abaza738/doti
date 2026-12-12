@@ -27,6 +27,9 @@ type ExportData struct {
 	GoalCheckins   []db.ExportGoalCheckinsRow `json:"goal_checkins"`
 	Wins           []db.ExportWinsRow         `json:"wins"`
 	WeeklyReviews  []db.WeeklyReview          `json:"weekly_reviews"`
+	Tasks          []db.ExportTasksRow        `json:"tasks"`
+	TaskSessions   []db.ExportTaskSessionsRow `json:"task_sessions"`
+	ClockPeriods   []db.ExportClockPeriodsRow `json:"clock_periods"`
 }
 
 func (a *App) collectExport(ctx context.Context, uid uuid.UUID) (ExportData, error) {
@@ -41,6 +44,9 @@ func (a *App) collectExport(ctx context.Context, uid uuid.UUID) (ExportData, err
 		func() error { d.GoalCheckins, err = a.q.ExportGoalCheckins(ctx, uid); return err },
 		func() error { d.Wins, err = a.q.ExportWins(ctx, uid); return err },
 		func() error { d.WeeklyReviews, err = a.q.ExportWeeklyReviews(ctx, uid); return err },
+		func() error { d.Tasks, err = a.q.ExportTasks(ctx, uid); return err },
+		func() error { d.TaskSessions, err = a.q.ExportTaskSessions(ctx, uid); return err },
+		func() error { d.ClockPeriods, err = a.q.ExportClockPeriods(ctx, uid); return err },
 	}
 	for _, s := range steps {
 		if err := s(); err != nil {
@@ -78,6 +84,7 @@ func (a *App) exportZIP(w http.ResponseWriter, r *http.Request) error {
 		{"people", d.People}, {"log_entries", d.LogEntries}, {"log_entry_people", d.LogEntryPeople},
 		{"commitments", d.Commitments}, {"goals", d.Goals}, {"goal_checkins", d.GoalCheckins},
 		{"wins", d.Wins}, {"weekly_reviews", d.WeeklyReviews},
+		{"tasks", d.Tasks}, {"task_sessions", d.TaskSessions}, {"clock_periods", d.ClockPeriods},
 	}
 	for _, t := range tables {
 		f, err := zw.Create(t.name + ".csv")
@@ -224,6 +231,59 @@ func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func()
 		r.ID = remap(r.ID)
 		out.WeeklyReviews = append(out.WeeklyReviews, r)
 	}
+	// Tasks: links to rows missing from the file clear. Nothing imports as
+	// running, so an import never adds a second running timer: what ran during
+	// the export ends at the export.
+	endAt := func(start time.Time) *time.Time {
+		end := in.ExportedAt
+		if end.Before(start) {
+			end = start
+		}
+		return &end
+	}
+	opt := func(id *uuid.UUID) *uuid.UUID {
+		if id == nil {
+			return nil
+		}
+		if n, ok := ids[*id]; ok {
+			return &n
+		}
+		return nil
+	}
+	fromTask := map[uuid.UUID]bool{}
+	for _, t := range in.Tasks {
+		t.ID = remap(t.ID)
+		t.GoalID, t.CommitmentID, t.LogEntryID = opt(t.GoalID), opt(t.CommitmentID), opt(t.LogEntryID)
+		if t.LogEntryID != nil {
+			if fromTask[*t.LogEntryID] {
+				t.LogEntryID = nil
+			} else {
+				fromTask[*t.LogEntryID] = true // at most one task per log entry
+			}
+		}
+		if t.Status == "active" {
+			t.Status = "open"
+		}
+		out.Tasks = append(out.Tasks, t)
+	}
+	for _, s := range in.TaskSessions {
+		tid, ok := ids[s.TaskID]
+		if !ok {
+			continue
+		}
+		s.ID, s.TaskID = remap(s.ID), tid
+		if s.EndedAt == nil {
+			s.EndedAt = endAt(s.StartedAt)
+		}
+		out.TaskSessions = append(out.TaskSessions, s)
+	}
+	for _, c := range in.ClockPeriods {
+		c.ID = remap(c.ID)
+		if c.EndedAt == nil {
+			c.EndedAt = endAt(c.StartedAt)
+		}
+		out.ClockPeriods = append(out.ClockPeriods, c)
+	}
 	return importPlan{data: out, mergedPeople: merged}
 }
 
@@ -239,6 +299,9 @@ func (p importPlan) counts(mergedFromFile int) map[string]any {
 		"goal_checkins":    len(d.GoalCheckins),
 		"wins":             len(d.Wins),
 		"weekly_reviews":   len(d.WeeklyReviews),
+		"tasks":            len(d.Tasks),
+		"task_sessions":    len(d.TaskSessions),
+		"clock_periods":    len(d.ClockPeriods),
 	}
 }
 
@@ -292,6 +355,25 @@ func validateImport(d ExportData) error {
 	for i, r := range d.WeeklyReviews {
 		if r.WeekStart.IsZero() {
 			return fail("weekly_reviews", i, errField("weekStart", "Required"))
+		}
+	}
+	for i, t := range d.Tasks {
+		in := taskInput{Title: t.Title, Notes: t.Notes, Tags: t.Tags, EstimateMin: t.EstimateMin}
+		if err := in.validate(); err != nil {
+			return fail("tasks", i, err)
+		}
+		if _, ok := transitions[t.Status]; !ok || t.PlannedFor.IsZero() {
+			return fail("tasks", i, errField("status", "Invalid value"))
+		}
+	}
+	for i, s := range d.TaskSessions {
+		if s.StartedAt.IsZero() || (s.EndedAt != nil && s.EndedAt.Before(s.StartedAt)) {
+			return fail("task_sessions", i, errField("endedAt", "Invalid value"))
+		}
+	}
+	for i, c := range d.ClockPeriods {
+		if c.StartedAt.IsZero() || (c.EndedAt != nil && c.EndedAt.Before(c.StartedAt)) {
+			return fail("clock_periods", i, errField("endedAt", "Invalid value"))
 		}
 	}
 	return nil
@@ -367,6 +449,24 @@ func (a *App) importData(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		for _, t := range d.Tasks {
+			if err := q.ImportTask(ctx, db.ImportTaskParams{ID: t.ID, UserID: uid, Title: t.Title, Notes: t.Notes, Tags: nonNil(t.Tags), GoalID: t.GoalID,
+				CommitmentID: t.CommitmentID, LogEntryID: t.LogEntryID, EstimateMin: t.EstimateMin, Status: t.Status, PlannedFor: t.PlannedFor,
+				ParkUntil: t.ParkUntil, SortOrder: t.SortOrder, CompletedAt: t.CompletedAt, CreatedAt: orNow(t.CreatedAt)}); err != nil {
+				return err
+			}
+		}
+		for _, s := range d.TaskSessions {
+			if err := q.ImportTaskSession(ctx, db.ImportTaskSessionParams{ID: s.ID, UserID: uid, TaskID: s.TaskID, StartedAt: s.StartedAt,
+				EndedAt: s.EndedAt, CreatedAt: orNow(s.CreatedAt)}); err != nil {
+				return err
+			}
+		}
+		for _, c := range d.ClockPeriods {
+			if err := q.ImportClockPeriod(ctx, db.ImportClockPeriodParams{ID: c.ID, UserID: uid, StartedAt: c.StartedAt, EndedAt: c.EndedAt, CreatedAt: orNow(c.CreatedAt)}); err != nil {
+				return err
+			}
+		}
 		for _, rv := range d.WeeklyReviews {
 			if err := q.ImportWeeklyReview(ctx, db.ImportWeeklyReviewParams{ID: rv.ID, UserID: uid, WeekStart: rv.WeekStart, CompletedAt: rv.CompletedAt,
 				Notes: rv.Notes, Stats: rv.Stats, CreatedAt: orNow(rv.CreatedAt)}); err != nil {
@@ -378,7 +478,7 @@ func (a *App) importData(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	for _, res := range []string{"people", "log-entries", "commitments", "goals", "wins", "weekly-reviews"} {
+	for _, res := range []string{"people", "log-entries", "commitments", "goals", "wins", "weekly-reviews", "tasks", "clock"} {
 		a.publish(r, res, uid)
 	}
 	return ok(w, map[string]any{"dryRun": false, "counts": counts})

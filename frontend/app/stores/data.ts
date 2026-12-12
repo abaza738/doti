@@ -28,6 +28,7 @@ export interface QueryState<T = unknown> {
   status: Status
   error: string
   slow: boolean
+  at: number // device time when data arrived
 }
 
 /** Which change events make a list stale. A log entry list shows win
@@ -40,6 +41,8 @@ const DEPENDS: Record<Resource, Resource[]> = {
   wins: ['wins', 'goals', 'log-entries'],
   'weekly-reviews': ['weekly-reviews'],
   me: ['me'],
+  tasks: ['tasks', 'goals', 'commitments'],
+  clock: ['clock'],
 }
 
 const PATHS: Partial<Record<Resource, string>> = {
@@ -49,6 +52,7 @@ const PATHS: Partial<Record<Resource, string>> = {
   goals: '/api/goals',
   wins: '/api/wins',
   'weekly-reviews': '/api/weekly-reviews',
+  tasks: '/api/tasks',
 }
 
 const SLOW_MS = 10_000
@@ -76,10 +80,10 @@ export const useData = defineStore('data', () => {
   function withSlowFlag<T extends { slow: boolean; status: Status }>(s: T, run: Promise<unknown>) {
     s.slow = false
     const t = setTimeout(() => { if (s.status === 'loading') s.slow = true }, SLOW_MS)
-    run.finally(() => clearTimeout(t))
+    run.finally(() => clearTimeout(t)).catch(() => {}) // the caller handles the error
   }
 
-  // Latest request per list: an older response that lands late is dropped.
+  // Latest request per list or query: an older response that lands late is dropped.
   const latest = new Map<string, number>()
   let seq = 0
 
@@ -108,6 +112,7 @@ export const useData = defineStore('data', () => {
     try {
       await run
     } catch (e) {
+      if (latest.get(l.key) !== mine) return
       l.error = message(e)
       if (first) l.status = 'error'
     }
@@ -142,13 +147,19 @@ export const useData = defineStore('data', () => {
 
   async function loadQuery(q: QueryState) {
     if (q.data === null) q.status = 'loading'
+    const mine = ++seq
+    latest.set(q.key, mine)
     const run = api.get(q.path, q.query)
     withSlowFlag(q, run)
     try {
-      q.data = await run
+      const fresh = await run
+      if (latest.get(q.key) !== mine) return
+      q.data = fresh
+      q.at = Date.now()
       q.status = 'ready'
       q.error = ''
     } catch (e) {
+      if (latest.get(q.key) !== mine) return
       q.error = message(e)
       if (q.data === null) q.status = 'error'
     }
@@ -158,7 +169,7 @@ export const useData = defineStore('data', () => {
   function query<T>(path: string, params: Params = {}, deps: Resource[] = []): QueryState<T> {
     const key = keyOf(path, params)
     if (!queries[key]) {
-      queries[key] = { key, path, query: params, deps, data: null, status: 'loading', error: '', slow: false }
+      queries[key] = { key, path, query: params, deps, data: null, status: 'loading', error: '', slow: false, at: 0 }
       loadQuery(queries[key]!)
     }
     return queries[key] as QueryState<T>

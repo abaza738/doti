@@ -1,5 +1,7 @@
 /** Tracks whether the API is reachable; while it is not, pings /healthz
- * every 5 seconds and refreshes everything once it answers. */
+ * every 5 seconds and refreshes everything once it answers. Only that ping ends
+ * it: were any good answer enough, one request that keeps failing would refetch
+ * everything in a tight loop. */
 const offline = ref(false)
 let timer: ReturnType<typeof setInterval> | undefined
 
@@ -22,5 +24,5 @@ export function useConnection() {
       } catch { /* still down */ }
     }, 5000)
   }
-  return { offline: readonly(offline), markOnline, markOffline }
+  return { offline: readonly(offline), markOffline }
 }

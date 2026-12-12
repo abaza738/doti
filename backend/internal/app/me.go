@@ -137,6 +137,7 @@ func (a *App) deleteMe(w http.ResponseWriter, r *http.Request) error {
 	if err := a.q.DeleteUser(r.Context(), currentUser(r).ID); err != nil {
 		return err
 	}
+	a.hub.Close(currentUser(r).ID)
 	a.setSession(w, "")
 	return noContent(w)
 }
@@ -152,6 +153,7 @@ func (a *App) badges(w http.ResponseWriter, r *http.Request) error {
 	return ok(w, map[string]any{
 		"overdueIOwe":         b.OverdueIOwe,
 		"goalsMissingCheckin": b.GoalsMissingCheckin,
+		"tasksLeftover":       b.TasksLeftover,
 		"reviewDue":           !b.ReviewDone && reviewDayReached(today, int(u.WeekStart), int(u.ReviewDay)),
 	})
 }

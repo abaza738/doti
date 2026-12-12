@@ -84,7 +84,7 @@ func (a *App) RunScheduler(ctx context.Context) {
 
 // Purge hard-deletes rows soft-deleted over 30 days ago and dead sessions.
 func (a *App) Purge(ctx context.Context) {
-	for _, t := range []string{"wins", "goal_checkins", "commitments", "log_entries", "goals", "people", "weekly_reviews"} {
+	for _, t := range []string{"wins", "goal_checkins", "commitments", "log_entries", "goals", "people", "weekly_reviews", "task_sessions", "tasks"} {
 		if _, err := a.pool.Exec(ctx, "delete from "+t+" where deleted_at < now() - interval '30 days'"); err != nil {
 			a.log.Error("purge failed", "table", t, "err", err)
 		}

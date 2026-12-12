@@ -51,15 +51,23 @@ const steps = [
   { title: 'Done', text: 'Your week at a glance.' },
 ]
 
-const notes = ref('')
-watch(r, (v) => { if (v?.review?.notes && !notes.value) notes.value = v.review.notes }, { immediate: true })
 const completing = ref(false)
 const completed = ref<WeeklyReview | null>(null)
+// Each week has its own reflection, kept on this device until the review is completed.
+const notes = ref('')
+const draftKey = (week: string) => `wl-review-draft:${week}`
+watch(() => r.value?.weekStart, (w) => {
+  completed.value = null
+  notes.value = w ? localStorage.getItem(draftKey(w)) ?? r.value?.review?.notes ?? '' : ''
+}, { immediate: true })
+const keepDraft = () => r.value && localStorage.setItem(draftKey(r.value.weekStart), notes.value)
 async function complete() {
   if (!r.value) return
   completing.value = true
   try {
-    completed.value = await actions.completeReview(r.value.weekStart, notes.value.trim() || null)
+    const done = await actions.completeReview(r.value.weekStart, notes.value.trim() || null)
+    localStorage.removeItem(draftKey(done.weekStart))
+    completed.value = done
   } catch { /* toast shown */ } finally {
     completing.value = false
   }
@@ -88,7 +96,7 @@ const statRows = (s: ReviewData['stats']) => [
           {{ weekLabel(r.weekStart, me.today) }}<template v-if="week">, last week</template>
           <NuxtLink v-if="week" to="/review" class="ml-2 text-ink underline underline-offset-4">Back to this week</NuxtLink>
         </p>
-        <div v-if="r.previousWeekSkipped && !week" role="status" class="card p-3 mb-4 flex items-center justify-between gap-3 flex-wrap border-l-2 !border-l-accent">
+        <div v-if="r.previousWeekSkipped && !week" role="status" class="card p-3 mb-4 flex items-center justify-between gap-3 flex-wrap card-notice">
           <span class="font-medium">Last week's review was skipped</span>
           <button class="btn btn-secondary" @click="reviewLastWeek">Review last week instead</button>
         </div>
@@ -181,7 +189,7 @@ const statRows = (s: ReviewData['stats']) => [
             </dl>
             <template v-if="!completed">
               <label for="reflection" class="label mt-6">Reflection</label>
-              <textarea id="reflection" v-model="notes" class="field" rows="4" maxlength="5000" placeholder="What went well? What would you change?" />
+              <textarea id="reflection" v-model="notes" class="field" rows="4" maxlength="5000" placeholder="What went well? What would you change?" @input="keepDraft" />
             </template>
             <div v-else role="status" class="mt-6 border-l-2 border-accent pl-3">
               <p class="font-medium">Review complete for the {{ weekLabel(r.weekStart, me.today).toLowerCase() }}.</p>

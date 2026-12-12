@@ -32,7 +32,7 @@ test('keyboard: rows, row actions, tabs, quick log and palette', async ({ page, 
   await expect(page.locator('[data-row]:focus')).toContainText('First entry')
 
   // number keys switch tabs; c logs from anywhere
-  await page.keyboard.press('3')
+  await page.keyboard.press('4')
   await expect(page).toHaveURL(/\/goals$/)
   await page.locator('body').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('c')

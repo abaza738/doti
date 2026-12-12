@@ -5,9 +5,10 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   modules: ['@nuxtjs/tailwindcss', '@nuxt/eslint'],
   css: [
-    '@fontsource/geist/400.css',
-    '@fontsource/geist/500.css',
-    '@fontsource/geist/600.css',
+    '@fontsource/funnel-sans/400.css',
+    '@fontsource/funnel-sans/500.css',
+    '@fontsource/funnel-sans/600.css',
+    '@fontsource/funnel-display/600.css',
     '~/assets/css/main.css',
   ],
   imports: { dirs: ['stores'] },

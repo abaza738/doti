@@ -40,8 +40,9 @@ function relink(e: Event) {
   actions.updateWin(props.win.id, { goalId }).catch(() => {})
 }
 
+const remove = () => { actions.deleteWin(props.win.id).catch(() => {}) }
 const ready = (fn: () => void) => () => { if (!pending.value) fn() }
-const onKey = rowKeys({ e: ready(edit), Enter: ready(edit), x: ready(() => actions.deleteWin(props.win.id)) })
+const onKey = rowKeys({ e: ready(edit), Enter: ready(edit), x: ready(remove) })
 </script>
 
 <template>
@@ -80,7 +81,7 @@ const onKey = rowKeys({ e: ready(edit), Enter: ready(edit), x: ready(() => actio
         <button class="btn btn-quiet btn-icon" :disabled="pending" aria-label="Edit win" title="Edit (E)" @click="edit">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
         </button>
-        <button class="btn btn-quiet btn-icon" :disabled="pending" aria-label="Delete win" title="Delete (X)" @click="actions.deleteWin(win.id)">
+        <button class="btn btn-quiet btn-icon" :disabled="pending" aria-label="Delete win" title="Delete (X)" @click="remove">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
         </button>
       </div>

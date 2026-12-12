@@ -96,7 +96,7 @@ func TestOAuthFlow(t *testing.T) {
 
 	// GitHub: primary verified email, lands on /log signed in, time zone from ?tz=
 	jar, _ := cookiejar.New(nil)
-	if loc := signInVia(t, "github", jar, "?tz=Asia/Tokyo"); loc != front+"/log" {
+	if loc := signInVia(t, "github", jar, "?tz=Asia/Tokyo"); loc != front+"/now" {
 		t.Fatalf("github sign-in ended at %q", loc)
 	}
 	c := &client{t: t, http: &http.Client{Jar: jar}}
@@ -110,7 +110,7 @@ func TestOAuthFlow(t *testing.T) {
 
 	// Google with the same email on a second device: same user, both identities
 	jar2, _ := cookiejar.New(nil)
-	if loc := signInVia(t, "google", jar2, ""); loc != front+"/log" {
+	if loc := signInVia(t, "google", jar2, ""); loc != front+"/now" {
 		t.Fatalf("google sign-in ended at %q", loc)
 	}
 	me2 := (&client{t: t, http: &http.Client{Jar: jar2}}).must(200, "GET", "/api/me", nil)

@@ -7,6 +7,11 @@ import { dueLabel, isOverdue } from '~/utils/dates'
 
 const props = withDefaults(defineProps<{ c: Commitment; showPerson?: boolean; menu?: boolean }>(), { showPerson: true, menu: true })
 const actions = useActions()
+/** Work on an "I owe" commitment as a task, linked to it. */
+async function toTask(start: boolean) {
+  const t = await actions.addTask({ title: props.c.text.slice(0, 200), commitmentId: props.c.id, start }).catch(() => undefined)
+  if (t) useToasts().info(start ? "Started. It is on the Now tab." : "Added for later today.")
+}
 const me = useMe()
 const editing = ref(false)
 const draft = reactive({ personIds: [] as string[], text: '', direction: 'i_owe' as Commitment['direction'], dueDate: '', source: '' })
@@ -35,7 +40,7 @@ function close() {
 }
 
 function remove() {
-  actions.deleteCommitment(props.c.id)
+  actions.deleteCommitment(props.c.id).catch(() => {})
 }
 
 function edit() {
@@ -118,6 +123,10 @@ const onKey = rowKeys({
         </DropdownMenuTrigger>
         <DropdownMenuPortal>
           <DropdownMenuContent class="menu" align="end" :side-offset="4">
+            <template v-if="c.direction === 'i_owe' && c.status === 'open'">
+              <DropdownMenuItem class="menu-item" @select="toTask(true)">Start</DropdownMenuItem>
+              <DropdownMenuItem class="menu-item" @select="toTask(false)">Add for later today</DropdownMenuItem>
+            </template>
             <DropdownMenuItem class="menu-item" @select="edit">Edit <kbd class="kbd ml-auto">E</kbd></DropdownMenuItem>
             <DropdownMenuItem v-if="c.status === 'open'" class="menu-item" @select="setStatus('dropped')">Mark as dropped <kbd class="kbd ml-auto">D</kbd></DropdownMenuItem>
             <DropdownMenuItem v-else class="menu-item" @select="setStatus('open')">Reopen <kbd class="kbd ml-auto">D</kbd></DropdownMenuItem>

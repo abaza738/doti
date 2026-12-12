@@ -22,7 +22,9 @@ select
      and not exists (select 1 from goal_checkins gc where gc.goal_id = g.id and gc.deleted_at is null
                      and gc.month = $3::text))::int as goals_missing_checkin,
   exists (select 1 from weekly_reviews r where r.user_id = $1 and r.deleted_at is null
-          and r.week_start = $4::date and r.completed_at is not null) as review_done
+          and r.week_start = $4::date and r.completed_at is not null) as review_done,
+  (select count(*) from tasks t where t.user_id = $1 and t.deleted_at is null and t.status = 'open'
+     and t.planned_for < $2::date)::int as tasks_leftover
 `
 
 type BadgesParams struct {
@@ -36,6 +38,7 @@ type BadgesRow struct {
 	OverdueIOwe         int32 `json:"overdueIOwe"`
 	GoalsMissingCheckin int32 `json:"goalsMissingCheckin"`
 	ReviewDone          bool  `json:"reviewDone"`
+	TasksLeftover       int32 `json:"tasksLeftover"`
 }
 
 func (q *Queries) Badges(ctx context.Context, arg BadgesParams) (BadgesRow, error) {
@@ -46,7 +49,12 @@ func (q *Queries) Badges(ctx context.Context, arg BadgesParams) (BadgesRow, erro
 		arg.WeekStart,
 	)
 	var i BadgesRow
-	err := row.Scan(&i.OverdueIOwe, &i.GoalsMissingCheckin, &i.ReviewDone)
+	err := row.Scan(
+		&i.OverdueIOwe,
+		&i.GoalsMissingCheckin,
+		&i.ReviewDone,
+		&i.TasksLeftover,
+	)
 	return i, err
 }
 

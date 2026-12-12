@@ -40,6 +40,7 @@ function saveTz() {
 
 const themes = [{ v: 'system', l: 'System' }, { v: 'light', l: 'Light' }, { v: 'dark', l: 'Dark' }] as const
 const providers = { google: 'Google', github: 'GitHub' } as const
+const sound = celebrationSound // local binding so v-model writes the ref
 
 // sessions
 const sessions = ref<Session[]>([])
@@ -62,9 +63,9 @@ async function signOutSession(id: string) {
 async function signOutEverywhere() {
   try {
     await api.post('/auth/logout-all')
-  } finally {
-    store.me = null
-    navigateTo('/sign-in')
+    location.assign('/sign-in')
+  } catch (e) {
+    toasts.error(e instanceof ApiFailure ? e.message : 'Could not sign out.')
   }
 }
 
@@ -111,15 +112,14 @@ async function runImport() {
 const previewRows = computed(() => preview.value ? [
   ['People', preview.value.people], ['People merged by name', preview.value.peopleMerged], ['Log entries', preview.value.log_entries],
   ['Commitments', preview.value.commitments], ['Goals', preview.value.goals], ['Check-ins', preview.value.goal_checkins],
-  ['Wins', preview.value.wins], ['Weekly reviews', preview.value.weekly_reviews],
+  ['Wins', preview.value.wins], ['Weekly reviews', preview.value.weekly_reviews], ['Tasks', preview.value.tasks],
 ] as const : [])
 
 const deleteOpen = ref(false)
 async function deleteAccount() {
   try {
     await api.del('/api/me', { confirm: 'delete my data' })
-    store.me = null
-    navigateTo('/sign-in')
+    location.assign('/sign-in')
   } catch (e) {
     toasts.error(e instanceof ApiFailure ? e.message : 'Could not delete the account.')
   }
@@ -205,6 +205,16 @@ onMounted(() => {
       <h2 id="s-theme" class="text-section font-semibold mb-2">Theme</h2>
       <div class="seg" role="radiogroup" aria-labelledby="s-theme">
         <button v-for="t in themes" :key="t.v" type="button" role="radio" :aria-checked="me.theme === t.v" @click="save({ theme: t.v })">{{ t.l }}</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="s-sound">
+      <h2 id="s-sound" class="text-section font-semibold mb-2">Sound</h2>
+      <div class="card">
+        <div class="flex items-center gap-3 p-4">
+          <div class="flex-1 min-w-0 font-medium">Celebration sound</div>
+          <SwitchToggle v-model="sound" label="Celebration sound" />
+        </div>
       </div>
     </section>
 

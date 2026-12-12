@@ -100,7 +100,9 @@ select
      and not exists (select 1 from goal_checkins gc where gc.goal_id = g.id and gc.deleted_at is null
                      and gc.month = @month::text))::int as goals_missing_checkin,
   exists (select 1 from weekly_reviews r where r.user_id = @user_id and r.deleted_at is null
-          and r.week_start = @week_start::date and r.completed_at is not null) as review_done;
+          and r.week_start = @week_start::date and r.completed_at is not null) as review_done,
+  (select count(*) from tasks t where t.user_id = @user_id and t.deleted_at is null and t.status = 'open'
+     and t.planned_for < @today::date)::int as tasks_leftover;
 
 -- name: DigestItems :many
 select c.id, c.direction, c.text, c.due_date, p.name as person_name

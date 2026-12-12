@@ -57,7 +57,7 @@ func run() error {
 			return err
 		}
 	}
-	for _, t := range []string{"wins", "goal_checkins", "goals", "commitments", "log_entries", "people", "weekly_reviews", "reminder_log"} {
+	for _, t := range []string{"task_sessions", "clock_periods", "tasks", "wins", "goal_checkins", "goals", "commitments", "log_entries", "people", "weekly_reviews", "reminder_log"} {
 		if _, err := pool.Exec(ctx, "delete from "+t+" where user_id = $1", u.ID); err != nil {
 			return err
 		}
@@ -207,6 +207,57 @@ func run() error {
 			return err
 		}
 	}
-	fmt.Printf("seeded %s: 6 people, 40 log entries, 12 commitments, 3 goals, 10 wins\n", email)
+	// tasks: two done yesterday with their time, a leftover, a parked one, today's queue
+	at := func(dayOffset, h, m int) time.Time {
+		n := time.Now().In(loc).AddDate(0, 0, dayOffset)
+		return time.Date(n.Year(), n.Month(), n.Day(), h, m, 0, 0, loc)
+	}
+	clock, err := q.ClockIn(ctx, db.ClockInParams{UserID: u.ID, StartedAt: at(-1, 8, 50)})
+	if err != nil {
+		return err
+	}
+	end := at(-1, 17, 30)
+	if err := q.EndClock(ctx, db.EndClockParams{EndedAt: &end, ID: clock.ID}); err != nil {
+		return err
+	}
+	type task struct {
+		title   string
+		goal    *uuid.UUID
+		planned int
+		status  string
+		from    [2]int // yesterday's session, hour and minute
+		mins    int
+	}
+	for _, t := range []task{
+		{"Review the export PR", &goals[0], -1, "done", [2]int{9, 0}, 50},
+		{"Write the incident summary", nil, -1, "done", [2]int{10, 30}, 75},
+		{"Update the onboarding doc", nil, -1, "open", [2]int{14, 0}, 30},
+		{"Try the new chart library", nil, -1, "parked", [2]int{}, 0},
+		{"Reply to Priya about the Q1 budget", nil, 0, "open", [2]int{}, 0},
+		{"Prepare 1:1 notes for Sam", nil, 0, "open", [2]int{}, 0},
+		{"Fix the flaky sign-in test", &goals[1], 0, "open", [2]int{}, 0},
+	} {
+		id, err := q.CreateTask(ctx, db.CreateTaskParams{UserID: u.ID, Title: t.title, Tags: []string{}, GoalID: t.goal, PlannedFor: *d(t.planned)})
+		if err != nil {
+			return err
+		}
+		if t.mins > 0 {
+			start := at(-1, t.from[0], t.from[1])
+			if _, err := q.AddTaskSession(ctx, db.AddTaskSessionParams{UserID: u.ID, TaskID: id, StartedAt: start, EndedAt: start.Add(time.Duration(t.mins) * time.Minute)}); err != nil {
+				return err
+			}
+		}
+		if t.status != "open" {
+			var done *time.Time
+			if t.status == "done" {
+				x := at(-1, t.from[0], t.from[1]).Add(time.Duration(t.mins) * time.Minute)
+				done = &x
+			}
+			if err := q.SetTaskState(ctx, db.SetTaskStateParams{Status: t.status, CompletedAt: done, PlannedFor: *d(t.planned), ID: id, UserID: u.ID}); err != nil {
+				return err
+			}
+		}
+	}
+	fmt.Printf("seeded %s: 6 people, 40 log entries, 12 commitments, 3 goals, 10 wins, 7 tasks\n", email)
 	return nil
 }

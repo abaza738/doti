@@ -8,7 +8,10 @@ importers:
 
   .:
     dependencies:
-      '@fontsource/geist':
+      '@fontsource/funnel-display':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/funnel-sans':
         specifier: ^5.3.1
         version: 5.3.1
       date-fns:
@@ -522,8 +525,11 @@ packages:
     peerDependencies:
       vue: '>=3.3.0'
 
-  '@fontsource/geist@5.3.1':
-    resolution: {integrity: sha512-6qMzazwZ7/0dEGlaMOdLrTa79YpWIEs/OLQ7OOD2K2dSnAguZj08gcVa6/6rviX7Gp+OLMaUYRpA8xnW37A0+w==}
+  '@fontsource/funnel-display@5.3.1':
+    resolution: {integrity: sha512-3qIR5Bh78tjlgSBt4NTa7AD0W4h1ZnA2Z/ctIOQmqFoaClXCAFigexpJUgXDQMPPGiRQR0B3/xHfcaXfvGNFEA==}
+
+  '@fontsource/funnel-sans@5.3.1':
+    resolution: {integrity: sha512-IMISxPHmgdg6gWgfpYtRrtOMIDmHeJl0BU6DzLasfI1ji6qYUhX+Yim6b6LizTQw79qKV/YGYWspoTnuqsGOXg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -5436,7 +5442,9 @@ snapshots:
       '@floating-ui/utils': 0.2.12
       vue: 3.5.47(typescript@6.0.3)
 
-  '@fontsource/geist@5.3.1': {}
+  '@fontsource/funnel-display@5.3.1': {}
+
+  '@fontsource/funnel-sans@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

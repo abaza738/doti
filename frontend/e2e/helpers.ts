@@ -4,10 +4,10 @@ export const API = process.env.E2E_API ?? 'http://localhost:8080'
 const ORIGIN = process.env.E2E_BASE ?? 'http://localhost:3000'
 export const headers = { 'Origin': ORIGIN, 'Content-Type': 'application/json' }
 
-// Each test owns one allowlisted user (ALLOWED_EMAILS must list e2e1..e2e20@example.com).
+// Each test owns one allowlisted user (ALLOWED_EMAILS must list e2e1..e2e80@example.com).
 // Browser projects share the API, so the project name keeps users apart.
 export function userFor(n: number, project: string) {
-  return `e2e${n + (project === 'firefox' ? 10 : 0)}@example.com`
+  return `e2e${n + (project === 'firefox' ? 40 : 0)}@example.com`
 }
 
 export async function signIn(context: BrowserContext, email: string) {

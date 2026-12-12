@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import type { Me, MeUpdate } from '~/types'
+import { ApiFailure } from '~/composables/useApi'
 import { todayIn } from '~/utils/dates'
 
 const THEME_KEY = 'wl-theme'
@@ -7,6 +8,8 @@ const THEME_KEY = 'wl-theme'
 export const useMe = defineStore('me', () => {
   const me = ref<Me | null>(null)
   const loaded = ref(false)
+  /** The first load found no server, so who is signed in is not known yet. */
+  const unreachable = ref(false)
   const now = ref(new Date())
   if (import.meta.client) setInterval(() => (now.value = new Date()), 60_000)
 
@@ -14,9 +17,13 @@ export const useMe = defineStore('me', () => {
   const today = computed(() => todayIn(me.value?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, now.value))
   const weekStart = computed(() => me.value?.weekStart ?? 1)
 
+  /** The session is over: a fresh start at sign-in, so nothing of it stays in memory. */
+  const ended = () => location.assign('/sign-in')
+
   async function load() {
     // No hint cookie means no session: skip the call (and its 401 in the console).
     if (!/(^|;\s*)wl_signed_in=1/.test(document.cookie)) {
+      if (me.value) return ended() // signed out in another tab
       me.value = null
       loaded.value = true
       applyTheme()
@@ -24,8 +31,19 @@ export const useMe = defineStore('me', () => {
     }
     try {
       me.value = await useApi().get<Me>('/api/me')
-    } catch {
-      me.value = null
+    } catch (e) {
+      if (e instanceof ApiFailure && e.status === 401) {
+        if (me.value) return ended()
+        me.value = null
+      } else if (!me.value) { // no answer is not "signed out": ask again
+        unreachable.value = true
+        setTimeout(load, 3000)
+        return
+      }
+    }
+    if (unreachable.value) {
+      unreachable.value = false
+      if (!me.value) navigateTo('/sign-in')
     }
     loaded.value = true
     applyTheme()
@@ -53,5 +71,5 @@ export const useMe = defineStore('me', () => {
   }
   if (import.meta.client) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme)
 
-  return { me, loaded, today, weekStart, load, update, applyTheme }
+  return { me, loaded, unreachable, today, weekStart, load, update, applyTheme }
 })

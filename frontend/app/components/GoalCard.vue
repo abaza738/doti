@@ -114,7 +114,7 @@ const onKey = rowKeys({
           <button class="btn btn-quiet btn-icon" :aria-label="`Edit check-in for ${monthLabel(c.month)}`" @click="startEdit(c)">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
           </button>
-          <button class="btn btn-quiet btn-icon" :aria-label="`Delete check-in for ${monthLabel(c.month)}`" @click="actions.deleteCheckin(goal, c)">
+          <button class="btn btn-quiet btn-icon" :aria-label="`Delete check-in for ${monthLabel(c.month)}`" @click="actions.deleteCheckin(goal, c).catch(() => {})">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
           </button>
         </div>
@@ -124,7 +124,7 @@ const onKey = rowKeys({
     <ConfirmDialog
       v-model:open="deleteOpen" :title="`Delete ${goal.title}?`"
       description="This deletes its check-ins. Linked wins stay, unlinked." confirm-label="Delete goal"
-      @confirm="actions.deleteGoal(goal.id)"
+      @confirm="actions.deleteGoal(goal.id).catch(() => {})"
     />
   </article>
 </template>

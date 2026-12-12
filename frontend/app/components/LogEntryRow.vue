@@ -2,6 +2,7 @@
 import type { LogEntry, Person } from '~/types'
 import { isTemp } from '~/composables/useActions'
 import { logEntrySchema, check } from '~/utils/schemas'
+import { formatDuration } from '~/utils/time'
 
 const props = defineProps<{ entry: LogEntry; people: Map<string, Person>; compact?: boolean }>()
 const actions = useActions()
@@ -46,7 +47,7 @@ async function save() {
 }
 
 function remove() {
-  actions.deleteLogEntry(props.entry.id)
+  actions.deleteLogEntry(props.entry.id).catch(() => {})
 }
 
 async function saveWin() {
@@ -87,6 +88,7 @@ const onKey = rowKeys({ e: ready(edit), Enter: ready(edit), x: ready(remove), w:
         <p class="break-words min-w-0">{{ entry.text }}</p>
         <NuxtLink v-for="pid in entry.personIds" :key="pid" :to="`/people/${pid}`" class="chip text-ink">{{ people.get(pid)?.name ?? '...' }}</NuxtLink>
         <span v-for="t in entry.tags" :key="t" class="chip">#{{ t }}</span>
+        <span v-if="entry.taskSeconds" class="meta">{{ formatDuration(entry.taskSeconds) }}</span>
       </div>
       <div v-if="!compact" class="row-actions flex items-center shrink-0 -ml-2 sm:ml-0">
         <button class="btn btn-quiet" :disabled="saved || pending || savingWin" title="Save as win (W)" @click="saveWin">

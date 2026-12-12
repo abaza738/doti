@@ -61,3 +61,31 @@ on conflict (user_id, week_start) do nothing;
 
 -- name: NextGoalSortOrder :one
 select coalesce(max(sort_order) + 1, 0)::int from goals where user_id = @user_id and deleted_at is null;
+
+-- name: ExportTasks :many
+select id, user_id, title, notes, tags, goal_id, commitment_id, log_entry_id, estimate_min, status, planned_for, park_until, sort_order, completed_at, created_at
+from tasks where user_id = $1 and deleted_at is null order by planned_for, sort_order;
+
+-- name: ExportTaskSessions :many
+select s.id, s.user_id, s.task_id, s.started_at, s.ended_at, s.created_at from task_sessions s
+join tasks t on t.id = s.task_id and t.deleted_at is null
+where s.user_id = $1 and s.deleted_at is null order by s.started_at;
+
+-- name: ExportClockPeriods :many
+select id, user_id, started_at, ended_at, created_at from clock_periods where user_id = $1 order by started_at;
+
+-- name: ImportTask :exec
+insert into tasks (id, user_id, title, notes, tags, goal_id, commitment_id, log_entry_id, estimate_min, status, planned_for, park_until, sort_order, completed_at, created_at)
+values (@id, @user_id, @title, @notes, @tags, @goal_id, @commitment_id, @log_entry_id, @estimate_min, @status, @planned_for, @park_until, @sort_order, @completed_at, @created_at);
+
+-- Time that overlaps time already on the account is skipped, so importing a
+-- file twice does not fail.
+-- name: ImportTaskSession :exec
+insert into task_sessions (id, user_id, task_id, started_at, ended_at, created_at)
+values (@id, @user_id, @task_id, @started_at, @ended_at, @created_at)
+on conflict do nothing;
+
+-- name: ImportClockPeriod :exec
+insert into clock_periods (id, user_id, started_at, ended_at, created_at)
+values (@id, @user_id, @started_at, @ended_at, @created_at)
+on conflict do nothing;

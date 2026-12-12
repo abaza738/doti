@@ -178,6 +178,13 @@ func (a *App) requireAuth(next http.Handler) http.Handler {
 			writeJSON(w, 429, map[string]any{"error": apiError{Code: "rate_limited", Message: "Too many changes. Wait a minute and try again."}})
 			return
 		}
+		if r.Method != http.MethodGet && r.URL.Path != "/api/me/test-email" { // sending mail is slow and changes nothing
+			defer a.lockUser(u.ID)()
+			if u, err = a.q.GetUser(r.Context(), u.ID); err != nil { // as the write before this one left it
+				a.writeError(w, r, err)
+				return
+			}
+		}
 		ctx := context.WithValue(r.Context(), keyUser, u)
 		ctx = context.WithValue(ctx, keySession, s.ID)
 		next.ServeHTTP(w, r.WithContext(ctx))
@@ -311,7 +318,7 @@ func (a *App) oauthCallback(w http.ResponseWriter, r *http.Request) error {
 	if err := a.startSession(w, r, userID); err != nil {
 		return err
 	}
-	http.Redirect(w, r, a.cfg.FrontendURL+"/log", http.StatusFound)
+	http.Redirect(w, r, a.cfg.FrontendURL+"/now", http.StatusFound)
 	return nil
 }
 
@@ -447,6 +454,7 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) error {
 		if _, err := a.q.DeleteSession(r.Context(), db.DeleteSessionParams{ID: s.ID, UserID: s.UserID}); err != nil {
 			return err
 		}
+		a.hub.Close(s.UserID)
 	}
 	a.setSession(w, "")
 	return noContent(w)
@@ -456,6 +464,7 @@ func (a *App) logoutAll(w http.ResponseWriter, r *http.Request) error {
 	if err := a.q.DeleteUserSessions(r.Context(), currentUser(r).ID); err != nil {
 		return err
 	}
+	a.hub.Close(currentUser(r).ID)
 	a.setSession(w, "")
 	return noContent(w)
 }
@@ -497,6 +506,7 @@ func (a *App) deleteSession(w http.ResponseWriter, r *http.Request) error {
 	if n == 0 {
 		return errNotFound()
 	}
+	a.hub.Close(currentUser(r).ID)
 	return noContent(w)
 }
 

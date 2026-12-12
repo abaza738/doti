@@ -1,6 +1,30 @@
-# Local development: Postgres only. The API runs on the host (make dev).
+# Local development: Postgres and the API with live reload.
+#   docker compose -f deploy/docker-compose.dev.yml up --watch
 name: work-ledger-dev
 services:
+  api:
+    image: golang:1.27-alpine
+    working_dir: /src
+    command: go run ./cmd/api
+    env_file: ../backend/.env
+    environment:
+      DATABASE_URL: postgres://ledger:ledger@db:5432/ledger?sslmode=disable
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ../backend:/src
+      - gomod:/go/pkg/mod
+      - gobuild:/root/.cache/go-build
+    depends_on:
+      db:
+        condition: service_healthy
+    # `up --watch` restarts the API when backend code changes.
+    develop:
+      watch:
+        - action: restart
+          path: ../backend
+          ignore: [bin/, .env]
+
   db:
     image: postgres:16-alpine
     environment:
@@ -18,3 +42,5 @@ services:
 
 volumes:
   devdb:
+  gomod:
+  gobuild:
