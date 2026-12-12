@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, dueLabel, formatDay, isOverdue, monthLabel, prevMonthKey, todayIn, weekLabel, weekStartOf } from '~/utils/dates'
+import { addDays, dueLabel, formatDay, isOverdue, monthLabel, prevMonthKey, shortDay, todayIn, weekLabel, weekStartOf } from '~/utils/dates'
 
 describe('dates', () => {
   it('formats days, adding the year outside the current one', () => {
     expect(formatDay('2026-12-11', '2026-12-11')).toBe('Fri, Dec 11')
     expect(formatDay('2025-12-11', '2026-12-11')).toBe('Thu, Dec 11, 2025')
+  })
+
+  it('names near days by weekday only while that is unambiguous', () => {
+    expect(shortDay('2026-12-10', '2026-12-11')).toBe('Thu')
+    expect(shortDay('2026-12-17', '2026-12-11')).toBe('Thu')
+    expect(shortDay('2026-12-04', '2026-12-11')).toBe('Dec 4')
+    expect(shortDay('2026-12-18', '2026-12-11')).toBe('Dec 18')
+    expect(shortDay('2027-01-04', '2026-12-11')).toBe('Jan 4, 2027')
   })
 
   it('uses the user time zone for today, not the browser', () => {

@@ -30,14 +30,8 @@ export function useNow() {
     if (at && state.data) offset.value = measured = betterOffset(measured, offsetFrom(state.data.serverNow, at))
   }, { immediate: true })
 
-  const running = computed(() => !!state.data?.active || !!state.data?.clock)
-  function sync() {
-    if (running.value && !tick) tick = setInterval(() => { now.value = Date.now() }, 1000)
-    if (!running.value && tick) { clearInterval(tick); tick = undefined }
-  }
-  onMounted(() => { users++; sync() })
-  onBeforeUnmount(() => { if (--users === 0 && tick) { clearInterval(tick); tick = undefined } })
-  watch(running, sync)
+  onMounted(() => { if (!users++) tick = setInterval(() => { now.value = Date.now() }, 1000) })
+  onBeforeUnmount(() => { if (!--users) clearInterval(tick) })
 
   /** A running total from the last answer, brought up to now. */
   const live = (seconds: number, since: string) => countUp(seconds, since, state.data!.serverNow, now.value, offset.value)

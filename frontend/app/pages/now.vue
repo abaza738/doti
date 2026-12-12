@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
-import type { Goal, Task } from '~/types'
-import { addDays, weekStartOf } from '~/utils/dates'
-import { clockTime, formatDuration, formatTimer } from '~/utils/time'
+import type { Task } from '~/types'
+import { formatSpent } from '~/utils/time'
 
+definePageMeta({ flush: true }) // the parked tray sits on the bottom edge
 useHead({ title: 'Now' })
 const data = useData()
 const me = useMe()
 const actions = useActions()
-const { state, active, activeSeconds, clockedSeconds } = useNow()
+const { state, active } = useNow()
 const parkedList = data.list<Task>('tasks', { status: 'parked' })
-const goals = data.list<Goal>('goals')
 
 // the order being saved, shown until the server has it
 const order = ref<string[] | null>(null)
@@ -19,65 +17,93 @@ const queue = computed(() => {
   const o = order.value
   return o ? [...q].sort((a, b) => o.indexOf(a.id) - o.indexOf(b.id)) : q
 })
-const leftover = computed(() => state.data?.leftover ?? [])
-const doneToday = computed(() => state.data?.doneToday ?? [])
-const parked = computed(() => parkedList.items.filter(t => !t.parkUntil || t.parkUntil > me.today))
-const doneSeconds = computed(() => doneToday.value.reduce((n, t) => n + t.todaySeconds, 0))
+// Everything unfinished that is not for today: left over from earlier days
+// first, then parked, soonest back first.
+const tray = computed(() => [
+  ...(state.data?.leftover ?? []),
+  ...parkedList.items.filter(t => !t.parkUntil || t.parkUntil > me.today)
+    .sort((a, b) => (a.parkUntil ?? '9').localeCompare(b.parkUntil ?? '9')),
+])
 
-// The right pane shows the picked task, else the running one, else the next.
-const pickedId = ref<string | null>(null)
-const all = computed(() => [...(active.value ? [active.value] : []), ...queue.value, ...leftover.value, ...doneToday.value, ...parked.value])
-const selected = computed(() => all.value.find(t => t.id === pickedId.value) ?? active.value ?? queue.value[0] ?? null)
-const isActive = computed(() => !!selected.value && selected.value.id === active.value?.id)
-// a running task's total keeps counting
-const totalSeconds = computed(() => !selected.value ? 0 : selected.value.totalSeconds + (isActive.value ? activeSeconds.value - selected.value.todaySeconds : 0))
-const goalTitle = computed(() => goals.items.find(g => g.id === selected.value?.goalId)?.title)
+// A long list of finished tasks folds, so the running one stays in view.
+const KEEP = 3
+const unfolded = ref(false)
+const done = computed(() => [...(state.data?.doneToday ?? [])].sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? '')))
+const folded = computed(() => (unfolded.value || done.value.length <= KEEP + 1 ? [] : done.value.slice(0, -KEEP)))
+const shown = computed(() => done.value.slice(folded.value.length))
+const foldedSeconds = computed(() => folded.value.reduce((n, t) => n + t.todaySeconds, 0))
+
+// One task is open at a time. A started one moves to the block.
+const openId = ref<string | null>(null)
+const toggle = (t: Task) => { openId.value = openId.value === t.id ? null : t.id }
+watch(() => active.value?.id, (id) => { if (id === openId.value) openId.value = null })
 
 // add
+const asked = ref('')
 const title = ref('')
-async function add(start: boolean) {
+function ask() {
+  const t = asked.value.trim()
+  if (!t) return
+  asked.value = ''
+  actions.addTask({ title: t, start: true }).catch(() => {})
+}
+function add(start: boolean) {
   const t = title.value.trim()
   if (!t) return
   title.value = ''
-  const saved = await actions.addTask({ title: t, start }).catch(() => undefined)
-  if (saved && start) pickedId.value = saved.id
+  actions.addTask({ title: t, start }).catch(() => {})
 }
 
 // reorder
 let moves = 0
-async function move(i: number, delta: number) {
-  const list = [...queue.value]
-  const [t] = list.splice(i, 1)
-  list.splice(i + delta, 0, t!)
-  order.value = list.map(t => t.id)
+async function place(ids: string[], first?: () => Promise<unknown>) {
+  order.value = ids
   const mine = ++moves
-  await actions.reorderTasks(order.value).catch(() => {})
+  try {
+    await first?.()
+    await actions.reorderTasks(ids)
+  } catch { /* a toast says why */ }
   if (mine === moves) order.value = null
 }
-const dragging = ref<number | null>(null)
-function drop(i: number) {
-  const from = dragging.value
-  dragging.value = null
-  if (from === null || from === i) return
-  move(from, i - from)
+function move(i: number, delta: number) {
+  const ids = queue.value.map(t => t.id)
+  const [id] = ids.splice(i, 1)
+  ids.splice(i + delta, 0, id!)
+  place(ids)
 }
 
-// actions on the selected task
-const go = (to: Task['status'], extra = {}) => selected.value && actions.transitionTask(selected.value.id, to, extra).catch(() => {})
-const tomorrow = computed(() => addDays(me.today, 1))
-const nextWeek = computed(() => addDays(weekStartOf(me.today, me.weekStart), 7))
-const parkDateOpen = ref(false)
-const parkDate = ref('')
-function parkOn() {
-  if (!parkDate.value) return
-  go('parked', { parkUntil: parkDate.value })
-  parkDateOpen.value = false
+// drag: within today, from the tray into today, from today into the tray
+const dragged = ref<Task | null>(null)
+const fromTray = computed(() => tray.value.some(t => t.id === dragged.value?.id))
+/** Dropped on today's task number `i`, or elsewhere on the day. */
+function dropToday(i?: number) {
+  const t = dragged.value
+  dragged.value = null
+  if (!t) return
+  const from = queue.value.findIndex(q => q.id === t.id)
+  if (from >= 0) {
+    if (i !== undefined && i !== from) move(from, i - from)
+  } else if (i === undefined) {
+    actions.moveToToday(t).catch(() => {})
+  } else {
+    const ids = queue.value.map(q => q.id)
+    ids.splice(i, 0, t.id)
+    place(ids, () => actions.moveToToday(t))
+  }
+}
+function dropTray() {
+  const t = fromTray.value ? null : dragged.value
+  dragged.value = null
+  if (t) actions.transitionTask(t.id, 'parked').catch(() => {})
 }
 
-const { text: notes, field: notesField } = useAutosave(
-  () => selected.value?.id, () => selected.value?.notes ?? '',
-  (id, text) => actions.updateTask(id, { notes: text || null }).catch(() => {}),
-)
+/** A mouse wheel moves a full tray sideways. */
+function wheel(e: WheelEvent) {
+  const el = e.currentTarget as HTMLElement
+  if (el.scrollWidth <= el.clientWidth || e.deltaX) return
+  e.preventDefault()
+  el.scrollLeft += e.deltaY
+}
 
 const editOpen = ref(false)
 const editId = ref<string | null>(null)
@@ -85,131 +111,97 @@ function edit(t: Task) {
   editId.value = t.id
   editOpen.value = true
 }
-const moveAllToday = () => leftover.value.forEach(t => actions.updateTask(t.id, { plannedFor: me.today }).catch(() => {}))
 </script>
 
 <template>
-  <div>
+  <div class="flex-1 flex flex-col">
     <h1 class="sr-only">Now</h1>
-    <NowAlerts class="mb-4 max-w-[800px]" />
+    <NowAlerts class="mb-4 w-full max-w-[800px] mx-auto" />
     <LoadState :state="state" :rows="4">
-      <div class="grid gap-4 md:grid-cols-[minmax(0,340px)_1fr] items-start">
-        <!-- the day's tasks -->
-        <div class="min-w-0 order-2 md:order-1">
-          <form class="mb-3" @submit.prevent="add(false)">
-            <label for="task-title" class="sr-only">Add for later today</label>
-            <input
-              id="task-title" v-model="title" class="field" placeholder="Add for later today" maxlength="200" autocomplete="off"
-              data-shortcut="new" @keydown.enter.shift.prevent="add(true)"
-            >
-          </form>
-          <ol class="flex flex-col gap-1" aria-label="Today">
-            <TaskRow v-if="active" :task="active" kind="active" :seconds="activeSeconds" :selected="selected?.id === active.id" @select="pickedId = active.id" @edit="edit(active)" />
-            <TaskRow
-              v-for="(t, i) in queue" :key="t.id" :task="t" kind="queue" :selected="selected?.id === t.id" :first="i === 0" :last="i === queue.length - 1"
-              draggable="true" :class="dragging === i && 'opacity-50'"
-              @select="pickedId = t.id" @edit="edit(t)" @move="move(i, $event)"
-              @dragstart="dragging = i" @dragend="dragging = null" @dragover.prevent @drop.prevent="drop(i)"
-            />
+      <div class="now-grid">
+        <NowClock class="now-clock" />
+
+        <div class="now-day" @dragover.prevent @drop.prevent="dropToday()">
+          <ol v-if="done.length" class="line is-past" aria-label="Done today">
+            <li v-if="folded.length" class="fold">
+              <button type="button" class="meta" @click="unfolded = true">{{ folded.length }} more done, {{ formatSpent(foldedSeconds) }}</button>
+            </li>
+            <TaskRow v-for="t in shown" :key="t.id" :task="t" kind="done" :open="openId === t.id" @toggle="toggle(t)" @edit="edit(t)" />
           </ol>
-          <p v-if="!active && !queue.length" class="meta px-3 py-2">Nothing planned for today.</p>
 
-          <section v-if="leftover.length" class="mt-5">
-            <div class="flex items-center justify-between px-3 mb-1">
-              <h2 class="font-semibold">From earlier</h2>
-              <button type="button" class="btn btn-quiet -mr-2" @click="moveAllToday">Move all to today</button>
-            </div>
-            <ol class="flex flex-col gap-1">
-              <TaskRow v-for="t in leftover" :key="t.id" :task="t" kind="leftover" :selected="selected?.id === t.id" @select="pickedId = t.id" @edit="edit(t)" />
-            </ol>
-          </section>
-
-          <details v-if="doneToday.length" class="mt-5">
-            <summary class="cursor-pointer font-medium px-3 py-2 select-none">Done today · {{ formatDuration(doneSeconds) }}</summary>
-            <ol class="flex flex-col gap-1">
-              <TaskRow v-for="t in doneToday" :key="t.id" :task="t" kind="done" :selected="selected?.id === t.id" @select="pickedId = t.id" @edit="edit(t)" />
-            </ol>
-          </details>
-          <details v-if="parked.length" class="mt-1">
-            <summary class="cursor-pointer font-medium px-3 py-2 select-none">Parked ({{ parked.length }})</summary>
-            <ol class="flex flex-col gap-1">
-              <TaskRow v-for="t in parked" :key="t.id" :task="t" kind="parked" :selected="selected?.id === t.id" @select="pickedId = t.id" @edit="edit(t)" />
-            </ol>
-          </details>
-        </div>
-
-        <!-- the task in hand -->
-        <section class="card p-4 sm:p-5 order-1 md:order-2 min-w-0" aria-label="Task">
-          <div class="flex flex-wrap items-center justify-between gap-2 meta mb-3">
-            <span v-if="state.data?.clock">Clocked in {{ clockTime(state.data.clock.since) }} · {{ formatDuration(clockedSeconds) }} today</span>
-            <span v-else>{{ clockedSeconds ? `${formatDuration(clockedSeconds)} today` : 'Not clocked in' }}</span>
-            <button v-if="state.data?.clock" type="button" class="btn btn-secondary" @click="actions.clockOut().catch(() => {})">Clock out</button>
-            <button v-else type="button" class="btn btn-secondary" @click="actions.clockIn().catch(() => {})">Clock in</button>
+          <div class="pb-3.5" :class="{ 'pt-3.5': done.length }">
+            <NowTask v-if="active" :key="active.id" :task="active" @edit="edit(active)" />
+            <form v-else class="chrome slab is-idle flex items-center gap-3" @submit.prevent="ask">
+              <input v-model="asked" class="ask font-display font-semibold" aria-label="What are you working on?" placeholder="What are you working on?" maxlength="200" autocomplete="off">
+              <button type="submit" class="btn btn-primary" :disabled="!asked.trim()">Start</button>
+            </form>
           </div>
 
-          <template v-if="selected">
-            <h2 class="text-title font-semibold break-words">{{ selected.title }}</h2>
-            <p class="meta mt-1">
-              <span v-if="goalTitle">{{ goalTitle }} · </span>
-              <span v-if="selected.estimateMin">estimate {{ formatDuration(selected.estimateMin * 60) }} · </span>
-              <span>{{ formatDuration(totalSeconds) }} in total</span>
-            </p>
-            <div v-if="isActive" class="font-display text-[56px] sm:text-[64px] leading-none font-semibold tabular-nums my-6" role="timer" aria-live="off">{{ formatTimer(activeSeconds) }}</div>
-            <div v-else class="h-6" />
-
-            <div class="flex flex-wrap items-center gap-2">
-              <template v-if="selected.status === 'done' || selected.status === 'dropped'">
-                <button type="button" class="btn btn-secondary" @click="go('open')">Reopen</button>
-              </template>
-              <template v-else>
-                <button v-if="isActive" type="button" class="btn btn-primary" @click="go('open')">Pause</button>
-                <button v-else type="button" class="btn btn-primary" @click="go('active')">Start</button>
-                <span class="inline-flex">
-                  <button type="button" class="btn btn-secondary rounded-r-none" @click="go('done')">Finish</button>
-                  <DropdownMenuRoot>
-                    <DropdownMenuTrigger class="btn btn-secondary btn-icon rounded-l-none -ml-px" aria-label="More ways to finish">
-                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuPortal>
-                      <DropdownMenuContent class="menu" align="start" :side-offset="4">
-                        <DropdownMenuItem class="menu-item" @select="go('done', { log: true })">Finish and add to the log</DropdownMenuItem>
-                        <DropdownMenuItem class="menu-item" @select="go('dropped')">Drop</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenuPortal>
-                  </DropdownMenuRoot>
-                </span>
-                <DropdownMenuRoot v-if="selected.status !== 'parked'">
-                  <DropdownMenuTrigger class="btn btn-secondary">Park</DropdownMenuTrigger>
-                  <DropdownMenuPortal>
-                    <DropdownMenuContent class="menu" align="start" :side-offset="4">
-                      <DropdownMenuItem class="menu-item" @select="go('parked', { parkUntil: tomorrow })">Until tomorrow</DropdownMenuItem>
-                      <DropdownMenuItem class="menu-item" @select="go('parked', { parkUntil: nextWeek })">Until next week</DropdownMenuItem>
-                      <DropdownMenuItem class="menu-item" @select="parkDate = tomorrow; parkDateOpen = true">Until a date…</DropdownMenuItem>
-                      <DropdownMenuSeparator class="h-px bg-line my-1" />
-                      <DropdownMenuItem class="menu-item" @select="go('parked')">No date</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenuPortal>
-                </DropdownMenuRoot>
-              </template>
-              <button type="button" class="btn btn-quiet" @click="edit(selected)">Edit</button>
-              <button v-if="isActive" type="button" class="btn btn-quiet ml-auto" @click="openFocus">Focus <kbd class="kbd">g f</kbd></button>
-            </div>
-
-            <label for="task-notes" class="sr-only">Notes</label>
-            <textarea id="task-notes" v-model="notes" class="field mt-5 h-28 py-2 resize-y" placeholder="Notes" maxlength="5000" v-bind="notesField" />
-          </template>
-          <p v-else class="text-muted py-6">Nothing running. Add a task, then press Shift Enter to start it.</p>
-        </section>
+          <ol class="line is-ahead" aria-label="Today">
+            <TaskRow
+              v-for="(t, i) in queue" :key="t.id" :task="t" kind="queue" :open="openId === t.id" :first="i === 0" :last="i === queue.length - 1"
+              :class="dragged?.id === t.id && 'opacity-40'" @toggle="toggle(t)" @edit="edit(t)" @move="move(i, $event)"
+              @dragstart="dragged = t" @dragend="dragged = null" @dragover.prevent @drop.prevent.stop="dropToday(i)"
+            />
+            <li class="add">
+              <TaskIcon name="plus" :size="10" class="add-plus" />
+              <form class="flex items-center gap-1.5 min-w-0" @submit.prevent="add(false)">
+                <input
+                  id="task-title" v-model="title" aria-label="Add for later today" placeholder="Add for later today" maxlength="200" autocomplete="off"
+                  data-shortcut="new" @keydown.enter.shift.prevent="add(true)"
+                >
+                <template v-if="title.trim()">
+                  <button type="submit" class="btn btn-secondary">Add</button>
+                  <button type="button" class="btn btn-quiet" @click="add(true)">Start now</button>
+                </template>
+              </form>
+            </li>
+          </ol>
+        </div>
       </div>
-    </LoadState>
 
-    <AppDialog v-model:open="parkDateOpen" title="Park until">
-      <form class="flex gap-2" @submit.prevent="parkOn">
-        <label for="park-date" class="sr-only">Date</label>
-        <input id="park-date" v-model="parkDate" type="date" class="field" :min="tomorrow" required>
-        <button type="submit" class="btn btn-primary">Park</button>
-      </form>
-    </AppDialog>
+      <section v-if="tray.length || dragged" class="tray" aria-label="Parked" @dragover.prevent @drop.prevent="dropTray">
+        <ul @wheel="wheel">
+          <TaskRow
+            v-for="t in tray" :key="t.id" :task="t" kind="parked" :open="openId === t.id"
+            :class="dragged?.id === t.id && 'opacity-40'" @toggle="toggle(t)" @edit="edit(t)" @dragstart="dragged = t" @dragend="dragged = null"
+          />
+          <li v-if="dragged && !fromTray" class="tray-here">Park here</li>
+        </ul>
+      </section>
+    </LoadState>
     <TaskDialog v-if="editId" :key="editId" v-model:open="editOpen" :task-id="editId" />
   </div>
 </template>
+
+<style scoped>
+/* the day and the clock beside it, centered as a pair; on narrow screens the clock is above */
+.now-grid { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; padding: 8px 0 32px; }
+@media (min-width: 1000px) {
+  .now-grid { grid-template-columns: minmax(0, 620px) 212px; column-gap: 56px; justify-content: center; }
+  .now-day { grid-area: 1 / 1; }
+  .now-clock { grid-area: 1 / 2; align-self: start; position: sticky; top: 24px; }
+}
+
+.line { position: relative; }
+.line::before { content: ''; position: absolute; left: 13px; top: 0; bottom: 0; width: 2px; background: var(--wash); }
+.is-past::before { top: 20px; }
+.is-ahead::before { bottom: 24px; }
+.fold { padding-left: 34px; }
+.fold > button { min-height: 36px; text-decoration: underline; text-underline-offset: 3px; }
+
+.ask { flex: 1; min-width: 0; height: 40px; background: none; border: 0; outline: 0; font-size: 20px; letter-spacing: -0.01em; }
+.ask::placeholder, .add input::placeholder { color: var(--muted); opacity: 1; }
+.slab.is-idle:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.add { position: relative; display: grid; grid-template-columns: 12px minmax(0, 1fr); column-gap: 14px; align-items: center; min-height: 44px; padding: 4px 6px 4px 8px; border-radius: var(--r-field); }
+.add:focus-within { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); }
+.add-plus { box-sizing: content-box; margin-left: -3px; padding: 4px; background: var(--bg); color: var(--muted); }
+.add input { flex: 1; min-width: 0; height: 36px; background: none; border: 0; outline: 0; }
+
+/* on the bottom edge of the page, in reach while the day scrolls */
+.tray { position: sticky; bottom: 0; z-index: 2; margin-inline: -12px; overflow: clip; background: var(--bg); }
+/* the cards hang down into the padding, which the tray cuts off */
+.tray > ul { display: flex; justify-content: safe center; align-items: flex-end; gap: 8px; padding: 0 12px var(--tab-hidden); margin-bottom: calc(-1 * var(--tab-hidden)); overflow-x: auto; scrollbar-width: none; --tab-hidden: 22px; }
+.tray-here { flex: 0 0 200px; padding: 12px 14px 20px; border: 2px dashed var(--muted); border-bottom: 0; border-radius: 12px 12px 0 0; text-align: center; font-weight: 500; }
+@media (max-width: 639px) { .ask { font-size: 17px; } }
+</style>

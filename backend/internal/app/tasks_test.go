@@ -55,8 +55,8 @@ func TestSessionsCannotOverlap(t *testing.T) {
 func TestTaskTransitions(t *testing.T) {
 	yes := [][2]string{{"open", "active"}, {"open", "parked"}, {"open", "done"}, {"open", "dropped"},
 		{"active", "open"}, {"active", "parked"}, {"active", "done"}, {"active", "dropped"},
-		{"parked", "open"}, {"parked", "active"}, {"parked", "dropped"}, {"done", "open"}, {"dropped", "open"}}
-	no := [][2]string{{"active", "active"}, {"done", "active"}, {"done", "parked"}, {"dropped", "active"}, {"parked", "done"}, {"open", "open"}, {"open", "bogus"}}
+		{"parked", "open"}, {"parked", "active"}, {"parked", "parked"}, {"parked", "done"}, {"parked", "dropped"}, {"done", "open"}, {"dropped", "open"}}
+	no := [][2]string{{"active", "active"}, {"done", "active"}, {"done", "parked"}, {"dropped", "active"}, {"open", "open"}, {"open", "bogus"}}
 	for _, c := range yes {
 		if !canTransition(c[0], c[1]) {
 			t.Errorf("%s -> %s should be allowed", c[0], c[1])

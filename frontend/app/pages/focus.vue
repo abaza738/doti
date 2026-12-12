@@ -65,9 +65,7 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault()
   fn()
 }
-let tick: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
-  tick = setInterval(() => { now.value = Date.now() }, 1000) // the wall clock runs even when no task does
   wake()
   window.addEventListener('keydown', onKey)
   window.addEventListener('pointermove', touch)
@@ -76,7 +74,6 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   gone = true
-  clearInterval(tick)
   lock?.release().catch(() => {})
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('pointermove', touch)

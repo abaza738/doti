@@ -16,7 +16,7 @@ import (
 var transitions = map[string][]string{
 	"open":    {"active", "parked", "done", "dropped"},
 	"active":  {"open", "parked", "done", "dropped"},
-	"parked":  {"open", "active", "dropped"},
+	"parked":  {"open", "active", "parked", "done", "dropped"}, // parked again: a new return date
 	"done":    {"open"},
 	"dropped": {"open"},
 }

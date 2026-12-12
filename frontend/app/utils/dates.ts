@@ -35,6 +35,11 @@ export function formatDay(s: string, today: string): string {
   return format(d, s.slice(0, 4) === today.slice(0, 4) ? 'EEE, MMM d' : 'EEE, MMM d, yyyy')
 }
 
+/** A day near today by its weekday, "Thu"; a week or more away, "Dec 3". */
+export function shortDay(s: string, today: string): string {
+  return Math.abs(daysBetween(today, s)) < 7 ? format(parseDay(s), 'EEE') : formatDay(s, today).replace(/^\w+, /, '')
+}
+
 export function weekStartOf(s: string, weekStart: number): string {
   const d = parseDay(s)
   return addDays(s, -((d.getDay() - weekStart + 7) % 7))

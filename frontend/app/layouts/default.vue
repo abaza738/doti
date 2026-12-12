@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const conn = useConnection()
 const badges = useBadges()
+const route = useRoute()
 useEvents()
 useShortcuts()
 const { help, palette, quickLog, addPerson } = overlays
@@ -15,7 +16,7 @@ onMounted(() => badges.refetch())
       <div v-if="conn.offline.value" role="alert" class="bg-ink text-bg text-center text-meta font-medium py-2 px-4">
         Can't reach the server. Retrying.
       </div>
-      <main id="main" class="flex-1 w-full max-w-[1200px] mx-auto px-3 sm:px-4 pt-4 pb-20">
+      <main id="main" class="flex-1 w-full max-w-[1200px] mx-auto px-3 sm:px-4 pt-4" :class="route.meta.flush ? 'flex flex-col' : 'pb-20'">
         <slot />
       </main>
     </div>

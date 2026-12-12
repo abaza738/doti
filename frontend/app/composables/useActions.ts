@@ -276,6 +276,8 @@ export function useActions() {
       key: `${id}:${to}`, also: extra.log ? ['log-entries'] : [], again: () => transitionTask(id, to, pressed),
     })
   }
+  /** Onto today's list, from parked or from an earlier day. */
+  const moveToToday = (t: Task) => (t.status === 'open' ? updateTask(t.id, { plannedFor: today() }) : transitionTask(t.id, 'open'))
   function clock(way: 'in' | 'out', at?: string): Promise<unknown> {
     const pressed = at ?? serverTime()
     return taskWrite(() => api.post(`/api/clock/${way}`, at ? { at } : {}), { key: `clock:${way}`, again: () => clock(way, pressed) })
@@ -298,7 +300,7 @@ export function useActions() {
   const deleteSession = (id: string) => remove('tasks', `/api/task-sessions/${id}`, id)
 
   return {
-    addTask, updateTask, transitionTask, clockIn, clockOut, deleteTask, reorderTasks, addSession, updateSession, deleteSession,
+    addTask, updateTask, transitionTask, moveToToday, clockIn, clockOut, deleteTask, reorderTasks, addSession, updateSession, deleteSession,
     createLogEntry, updateLogEntry, deleteLogEntry, saveAsWin,
     createPerson, updatePerson, deletePerson,
     createCommitment, updateCommitment, setCommitmentStatus, deleteCommitment,

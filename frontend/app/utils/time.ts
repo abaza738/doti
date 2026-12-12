@@ -11,6 +11,9 @@ export function formatDuration(seconds: number): string {
   return m % 60 === 0 ? `${h}h` : `${h}h ${pad(m % 60)}m`
 }
 
+/** Time spent, never read as nothing: "<1m", then as formatDuration. */
+export const formatSpent = (seconds: number) => (seconds < 60 ? '<1m' : formatDuration(seconds))
+
 /** "1:05", "1:02:05". */
 export function formatTimer(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))

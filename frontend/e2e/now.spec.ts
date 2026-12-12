@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { API, freshUser, headers, userFor, utcDay } from './helpers'
 
 test('add, start, pause, finish and log', async ({ page, context }, info) => {
@@ -6,17 +6,21 @@ test('add, start, pause, finish and log', async ({ page, context }, info) => {
   await page.goto('/now')
   await page.getByLabel('Add for later today').fill('Write spec')
   await page.keyboard.press('Enter')
-  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  const row = page.locator('[data-row]', { hasText: 'Write spec' })
+  await row.hover()
+  await page.getByRole('button', { name: 'Start Write spec' }).click()
   const timer = page.getByRole('timer')
-  await expect(timer).toHaveText(/^0:0[1-9]$/)
+  await expect(timer).toHaveText('<1m')
+  await expect(timer).toHaveAttribute('title', /^0:0[1-9]$/)
 
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await expect(timer).toHaveCount(0)
-  await expect(page.locator('[data-row]', { hasText: 'Write spec' })).toContainText('0m')
+  await expect(row).toContainText('<1m')
 
-  await page.getByRole('button', { name: 'More ways to finish' }).click()
+  await row.getByRole('button', { name: 'Write spec', exact: false }).first().click()
+  await row.getByRole('button', { name: 'More' }).click()
   await page.getByRole('menuitem', { name: 'Finish and add to the log' }).click()
-  await expect(page.getByText('Done today')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Done today' })).toContainText('Write spec')
   await page.goto('/log')
   await expect(page.locator('[data-row]', { hasText: 'Write spec' })).toContainText('0m')
 })
@@ -42,7 +46,7 @@ test('timer follows the server clock, not the device clock', async ({ page, cont
   await page.goto('/now')
   await page.getByLabel('Add for later today').fill('Long task')
   await page.keyboard.press('Shift+Enter')
-  await expect(page.getByRole('timer')).toHaveText(/^0:0\d$/)
+  await expect(page.getByRole('timer')).toHaveAttribute('title', /^0:0\d$/)
 })
 
 test('leftover from yesterday', async ({ page, context }, info) => {
@@ -52,10 +56,64 @@ test('leftover from yesterday', async ({ page, context }, info) => {
   await page.goto('/now')
   const tab = page.getByRole('navigation').getByRole('link', { name: /^Now/ })
   await expect(tab).toContainText('1')
-  await page.getByRole('button', { name: 'Move all to today' }).click()
-  await expect(page.getByRole('heading', { name: 'From earlier' })).toHaveCount(0)
+  const tray = page.getByRole('region', { name: 'Parked' })
+  await expect(tray).toContainText('From ')
+  await tray.getByRole('button', { name: 'Old task' }).click()
+  const top = async (l: Locator) => Math.round((await l.boundingBox())!.y)
+  expect(await top(tray.locator('[data-row]'))).toBeGreaterThanOrEqual(await top(tray)) // all of the opened card shows
+  await tray.getByRole('button', { name: 'Move to today' }).click()
+  await expect(page.getByRole('list', { name: 'Today', exact: true })).toContainText('Old task')
+  await expect(tray).toHaveCount(0)
   await expect(tab).not.toContainText('1')
-  await expect(page.locator('[data-row]', { hasText: 'Old task' })).toBeVisible()
+})
+
+test('the clock says whether you are in or out', async ({ page, context }, info) => {
+  await freshUser(context, userFor(41, info.project.name))
+  await page.goto('/now')
+  const clock = page.getByRole('region', { name: 'Time clock' })
+  await expect(clock).toContainText('Clocked out')
+  await clock.getByRole('button', { name: 'Clock in' }).click()
+  await expect(clock).toContainText('Clocked in')
+  await expect(clock).toContainText(/since \d\d:\d\d/)
+  await clock.getByRole('button', { name: 'Clock out' }).click()
+  await expect(clock).toContainText('Clocked out')
+  await expect(clock.getByRole('button', { name: 'Clock in' })).toBeVisible()
+})
+
+test('drag between today and the parked tray', async ({ page, context }, info) => {
+  await freshUser(context, userFor(42, info.project.name))
+  for (const data of [{ title: 'Alpha' }, { title: 'Beta' }, { title: 'Old task', plannedFor: utcDay(-1) }])
+    expect((await context.request.post(`${API}/api/tasks`, { headers, data })).status()).toBe(201)
+  await page.goto('/now')
+  const row = (text: string) => page.locator('[data-row]', { hasText: text })
+  const tray = page.getByRole('region', { name: 'Parked' })
+  const queue = async () => (await (await context.request.get(`${API}/api/now`)).json()).queue.map((t: { title: string }) => t.title)
+  await row('Old task').dragTo(row('Beta')) // lands where it was dropped
+  await expect.poll(queue).toEqual(['Alpha', 'Old task', 'Beta'])
+  await expect(tray).toHaveCount(0)
+  await row('Beta').dragTo(row('Alpha'))
+  await expect.poll(queue).toEqual(['Beta', 'Alpha', 'Old task'])
+  await page.getByRole('button', { name: 'Alpha', exact: true }).click()
+  await row('Alpha').getByRole('button', { name: 'Park' }).click()
+  await page.getByRole('menuitem', { name: 'Until next week' }).click()
+  await expect(tray).toContainText(/Back .*Alpha/s)
+  await row('Beta').dragTo(tray)
+  await expect(tray).toContainText(/Parked today.*Beta/s)
+  await row('Alpha').dragTo(tray) // already there: keeps its date
+  await page.waitForTimeout(500)
+  await expect(tray).toContainText(/Back .*Alpha/s)
+})
+
+test('a parked task that is back today can be finished', async ({ page, context }, info) => {
+  await freshUser(context, userFor(43, info.project.name))
+  const t = await (await context.request.post(`${API}/api/tasks`, { headers, data: { title: 'Back again' } })).json()
+  expect((await context.request.post(`${API}/api/tasks/${t.id}/transition`, { headers, data: { to: 'parked', parkUntil: utcDay() } })).status()).toBe(200)
+  await page.goto('/now')
+  const row = page.locator('[data-row]', { hasText: 'Back again' })
+  await expect(row).toContainText('Back from parked')
+  await row.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('list', { name: 'Done today' })).toContainText('Back again')
 })
 
 test('Enter on a focused Focus button runs that button, not the shortcut', async ({ page, context }, info) => {

@@ -4,10 +4,10 @@ export const API = process.env.E2E_API ?? 'http://localhost:8080'
 const ORIGIN = process.env.E2E_BASE ?? 'http://localhost:3000'
 export const headers = { 'Origin': ORIGIN, 'Content-Type': 'application/json' }
 
-// Each test owns one allowlisted user (ALLOWED_EMAILS must list e2e1..e2e80@example.com).
+// Each test owns one allowlisted user (ALLOWED_EMAILS must list e2e1..e2e100@example.com).
 // Browser projects share the API, so the project name keeps users apart.
 export function userFor(n: number, project: string) {
-  return `e2e${n + (project === 'firefox' ? 40 : 0)}@example.com`
+  return `e2e${n + (project === 'firefox' ? 50 : 0)}@example.com`
 }
 
 export async function signIn(context: BrowserContext, email: string) {
@@ -32,4 +32,20 @@ export async function addLogEntry(page: Page, text: string) {
 
 export function utcDay(offset = 0) {
   return new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+}
+
+/** Something of every kind on the Now page: done, running, queued, left over, parked. */
+export async function fillNow(context: BrowserContext) {
+  const add = async (data: object) => {
+    const r = await context.request.post(`${API}/api/tasks`, { headers, data })
+    expect(r.status(), await r.text()).toBe(201)
+    return (await r.json()).id as string
+  }
+  const to = async (id: string, data: object) =>
+    expect((await context.request.post(`${API}/api/tasks/${id}/transition`, { headers, data })).status()).toBe(200)
+  for (let i = 1; i <= 6; i++) await to(await add({ title: `Finished task number ${i}` }), { to: 'done' })
+  await add({ title: 'Draft the release_notes_for_an_unreasonably_long_identifier_that_should_wrap', start: true, estimateMin: 60 })
+  await add({ title: 'Review the pull request that changes how pages are counted', estimateMin: 45 })
+  await add({ title: 'Reply to the questionnaire', plannedFor: utcDay(-1) })
+  for (let i = 1; i <= 8; i++) await to(await add({ title: `Parked task number ${i}` }), { to: 'parked' })
 }

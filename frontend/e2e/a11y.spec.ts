@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { API, addLogEntry, freshUser, headers, userFor } from './helpers'
+import { API, addLogEntry, fillNow, freshUser, userFor } from './helpers'
 
 // WCAG 2.1 AA on every page, light and dark.
 for (const scheme of ['light', 'dark'] as const) {
@@ -10,7 +10,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await freshUser(context, userFor(scheme === 'light' ? 36 : 8, info.project.name))
     await page.goto('/log')
     await addLogEntry(page, 'Reviewed the deploy plan')
-    await context.request.post(`${API}/api/tasks`, { headers, data: { title: 'Draft the release notes', start: true } })
+    await fillNow(context)
     const people = await (await context.request.get(`${API}/api/people`)).json()
     const paths = ['/now', '/focus', '/log', '/people', '/goals', '/wins', '/review', '/settings', '/search?q=deploy']
     if (people.items[0]) paths.push(`/people/${people.items[0].id}`)

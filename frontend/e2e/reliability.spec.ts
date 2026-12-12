@@ -10,15 +10,16 @@ const post = async (context: BrowserContext, path: string, data: unknown) => {
   return r.status() === 204 ? null : r.json()
 }
 const now = async (context: BrowserContext) => (await context.request.get(`${API}/api/now`)).json()
+// Focus shows seconds; Now shows minutes, with the exact time on hover.
 const seconds = async (page: Page) =>
-  (await page.getByRole('timer').innerText()).split(':').reduce((n, p) => n * 60 + Number(p), 0)
+  (await page.getByRole('timer').getAttribute('title') ?? await page.getByRole('timer').innerText()).split(':').reduce((n, p) => n * 60 + Number(p), 0)
 const row = (page: Page, text: string) => page.locator('[data-row]', { hasText: text })
 
 test('the timer keeps its time going in and out of Focus', async ({ page, context }, info) => {
   await freshUser(context, userFor(16, info.project.name))
   await post(context, '/api/tasks', { title: 'Deep work', start: true })
   await page.goto('/now')
-  await expect(page.getByRole('timer')).toHaveText('0:05', { timeout: 15_000 })
+  await expect(page.getByRole('timer')).toHaveAttribute('title', '0:05', { timeout: 15_000 })
   const start = Date.now()
   for (let i = 0; i < 2; i++) {
     await page.getByRole('button', { name: /^Focus/ }).click()
@@ -67,6 +68,7 @@ test('adding time keeps a title being edited', async ({ page, context }, info) =
   await freshUser(context, userFor(19, info.project.name))
   await post(context, '/api/tasks', { title: 'Alpha' })
   await page.goto('/now')
+  await row(page, 'Alpha').click()
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByLabel('Title')).toHaveValue('Alpha')
@@ -94,6 +96,7 @@ test('notes are saved when the page is left from the keyboard', async ({ page, c
   await freshUser(context, userFor(21, info.project.name))
   await post(context, '/api/tasks', { title: 'Deep work' })
   await page.goto('/now')
+  await row(page, 'Deep work').click()
   await page.getByLabel('Notes').fill('Do not lose this')
   await page.keyboard.press('Control+k')
   await page.keyboard.type('go to goals')
@@ -106,6 +109,7 @@ test('notes are saved when the page is closed right after typing', async ({ page
   await freshUser(context, userFor(33, info.project.name))
   await post(context, '/api/tasks', { title: 'Deep work' })
   await page.goto('/now')
+  await row(page, 'Deep work').click()
   await page.getByLabel('Notes').fill('Last words')
   await page.goto('about:blank')
   await expect.poll(async () => (await now(context)).queue[0].notes).toBe('Last words')
@@ -115,6 +119,7 @@ test('notes written in another tab are not overwritten by looking at them', asyn
   await freshUser(context, userFor(22, info.project.name))
   const t = await post(context, '/api/tasks', { title: 'Deep work', notes: 'old' })
   await page.goto('/now')
+  await row(page, 'Deep work').click()
   await expect(page.getByLabel('Notes')).toHaveValue('old')
   expect((await context.request.patch(`${API}/api/tasks/${t.id}`, { headers, data: { notes: 'new' } })).ok()).toBe(true)
   await expect(page.getByLabel('Notes')).toHaveValue('new')
@@ -189,7 +194,7 @@ test('changes made while live updates were down show once they are back', async 
 test('a slow old answer does not replace a newer one', async ({ page, context }, info) => {
   await freshUser(context, userFor(28, info.project.name))
   await page.goto('/now')
-  await expect(page.getByText('Nothing planned for today.')).toBeVisible()
+  await expect(page.getByLabel('What are you working on?')).toBeVisible()
   let first = true
   await page.route('**/api/now', async (r) => {
     const slow = first
@@ -209,7 +214,7 @@ test('a slow old answer does not replace a newer one', async ({ page, context },
 test('an ended session goes to sign-in', async ({ page, context }, info) => {
   await freshUser(context, userFor(29, info.project.name))
   await page.goto('/now')
-  await expect(page.getByText('Nothing planned for today.')).toBeVisible()
+  await expect(page.getByLabel('What are you working on?')).toBeVisible()
   await post(context, '/auth/logout-all', {}) // from another device; nothing is clicked here
   await expect(page).toHaveURL(/\/sign-in$/)
   await page.waitForTimeout(1000)
@@ -223,7 +228,7 @@ test('an unreachable server is not mistaken for being signed out', async ({ page
   await expect(page.getByText("Can't reach the server.").first()).toBeVisible()
   await expect(page).toHaveURL(/\/now$/)
   await page.unroute(`${API}/**`)
-  await expect(page.getByText('Nothing planned for today.')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByLabel('What are you working on?')).toBeVisible({ timeout: 15_000 })
 })
 
 test('a page left open overnight logs to the new day', async ({ page, context }, info) => {
@@ -277,7 +282,7 @@ test('a long stretch away from the page does not change the time', async ({ page
   await page.route('**/api/now', r => r.abort()) // only the cached answer is left
   await page.clock.fastForward('00:50:00')
   await page.getByRole('link', { name: /^Now/ }).click()
-  await expect(page.getByRole('timer')).toHaveText(/^5\d:\d\d$/)
+  await expect(page.getByRole('timer')).toHaveText(/^5\dm$/)
   await page.getByRole('button', { name: /^Focus/ }).click()
   await expect(page).toHaveURL(/\/focus$/)
   await expect(page.getByRole('timer')).toHaveText(/^5\d:\d\d$/)
@@ -286,7 +291,7 @@ test('a long stretch away from the page does not change the time', async ({ page
 test('signing out without a connection says so and stays signed in', async ({ page, context }, info) => {
   await freshUser(context, userFor(37, info.project.name))
   await page.goto('/now')
-  await expect(page.getByText('Nothing planned for today.')).toBeVisible()
+  await expect(page.getByLabel('What are you working on?')).toBeVisible()
   await page.route('**/auth/logout', r => r.abort())
   await page.getByRole('button', { name: /account/i }).click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
@@ -298,7 +303,7 @@ test('signing out without a connection says so and stays signed in', async ({ pa
 test('one failing request does not set off endless refetching', async ({ page, context }, info) => {
   await freshUser(context, userFor(38, info.project.name))
   await page.goto('/now')
-  await expect(page.getByText('Nothing planned for today.')).toBeVisible()
+  await expect(page.getByLabel('What are you working on?')).toBeVisible()
   let requests = 0
   await page.route('**/api/now', r => r.abort())
   page.on('request', (r) => { if (r.url().includes('/api/')) requests++ })
