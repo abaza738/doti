@@ -152,3 +152,7 @@ Choices made where the spec left room:
 - Deleting a goal unlinks its wins. Undo links them again.
 - The scheduler is a one-minute ticker, not a cron library.
 - List cursors are opaque offsets.
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
