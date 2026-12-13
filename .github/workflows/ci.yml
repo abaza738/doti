@@ -60,7 +60,7 @@ jobs:
           path: frontend/playwright-report
 
   image:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/master' && github.event_name == 'push'
     needs: [backend, frontend]
     runs-on: ubuntu-latest
     permissions:
