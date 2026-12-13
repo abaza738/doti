@@ -15,7 +15,7 @@ onMounted(() => useMe().applyTheme())
 
 <template>
   <div class="card w-full max-w-[380px] p-6 sm:p-8">
-    <h1 class="text-section font-semibold">doti</h1>
+    <h1 class="text-section font-semibold flex items-center gap-2.5"><AppMark />doti</h1>
     <p class="text-muted mt-1">Sign in to continue.</p>
     <p v-if="error" role="alert" class="mt-4 rounded-field border border-accent px-3 py-2">{{ error }}</p>
     <div class="mt-6 flex flex-col gap-2">

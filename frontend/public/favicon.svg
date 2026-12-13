@@ -1,1 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#111"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <style>.a { fill: #111111 } @media (prefers-color-scheme: dark) { .a { fill: #ffffff } }</style>
+  <circle class="a" cx="43" cy="64" r="19"/>
+  <circle cx="85" cy="64" r="19" fill="#ff4f00"/>
+</svg>
