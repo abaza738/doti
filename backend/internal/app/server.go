@@ -1,4 +1,4 @@
-// Package app is the Work Ledger HTTP API: routes, middleware, handlers,
+// Package app is the doti HTTP API: routes, middleware, handlers,
 // realtime events and the reminder scheduler.
 package app
 
@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
+	"doti/internal/config"
+	"doti/internal/db"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
-	"workledger/internal/config"
-	"workledger/internal/db"
 )
 
 type App struct {

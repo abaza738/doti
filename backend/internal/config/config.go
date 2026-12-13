@@ -13,7 +13,7 @@ type Config struct {
 	Env           string // development, test, production
 	Port          string
 	DatabaseURL   string
-	FrontendURL   string // e.g. https://ledger.example.com
+	FrontendURL   string // e.g. https://doti.example.com
 	APIURL        string // e.g. https://api.example.com
 	CookieDomain  string // e.g. .example.com; empty in development
 	SessionSecret []byte
@@ -70,7 +70,7 @@ func Load() (*Config, error) {
 	for _, k := range []string{"FRONTEND_URL", "API_URL"} {
 		if v := os.Getenv(k); v != "" {
 			if u, err := url.Parse(v); err != nil || u.Scheme == "" || u.Host == "" {
-				errs = append(errs, k+" must be an absolute URL like https://ledger.example.com")
+				errs = append(errs, k+" must be an absolute URL like https://doti.example.com")
 			}
 		}
 	}

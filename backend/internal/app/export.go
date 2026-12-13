@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"doti/internal/db"
 	"github.com/google/uuid"
-	"workledger/internal/db"
 )
 
 // exportVersion goes up when the file format changes; import takes only this one.
@@ -58,7 +58,7 @@ func (a *App) collectExport(ctx context.Context, uid uuid.UUID) (ExportData, err
 }
 
 func exportName(ext string, now time.Time) string {
-	return fmt.Sprintf("work-ledger-%s.%s", now.Format("2006-01-02"), ext)
+	return fmt.Sprintf("doti-%s.%s", now.Format("2006-01-02"), ext)
 }
 
 func (a *App) exportJSON(w http.ResponseWriter, r *http.Request) error {
@@ -356,7 +356,7 @@ func (a *App) importData(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if in.Version != exportVersion {
-		return errBadRequest("This file is not a Work Ledger export.")
+		return errBadRequest("This file is not a doti export.")
 	}
 	if err := validateImport(in); err != nil {
 		return err

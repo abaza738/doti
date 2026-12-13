@@ -22,15 +22,15 @@ sql:
               type: UUID
               pointer: true
           - db_type: date
-            go_type: workledger/internal/dates.Date
+            go_type: doti/internal/dates.Date
           - db_type: date
             nullable: true
             go_type:
-              import: workledger/internal/dates
+              import: doti/internal/dates
               type: Date
               pointer: true
           - db_type: pg_catalog.time
-            go_type: workledger/internal/dates.Clock
+            go_type: doti/internal/dates.Clock
           - db_type: pg_catalog.timestamptz
             go_type: time.Time
           - db_type: pg_catalog.timestamptz

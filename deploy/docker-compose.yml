@@ -1,16 +1,16 @@
 # Production: API, Postgres, Caddy (HTTPS) and nightly backups.
-# Usage on the server: put this folder at /opt/ledger, fill .env, run
+# Usage on the server: put this folder at /opt/doti, fill .env, run
 #   docker compose up -d
-name: work-ledger
+name: doti
 services:
   api:
-    image: ${API_IMAGE:-ghcr.io/OWNER/work-ledger-api:latest}
+    image: ${API_IMAGE:-ghcr.io/OWNER/doti-api:latest}
     restart: unless-stopped
     env_file: .env
     environment:
       APP_ENV: production
       PORT: "8080"
-      DATABASE_URL: postgres://ledger:${POSTGRES_PASSWORD}@db:5432/ledger?sslmode=disable
+      DATABASE_URL: postgres://doti:${POSTGRES_PASSWORD}@db:5432/doti?sslmode=disable
       FRONTEND_URL: https://${FRONTEND_DOMAIN}
       API_URL: https://${API_DOMAIN}
     depends_on:
@@ -27,14 +27,14 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ledger
+      POSTGRES_USER: doti
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: ledger
+      POSTGRES_DB: doti
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks: [internal]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ledger"]
+      test: ["CMD-SHELL", "pg_isready -U doti"]
       interval: 5s
       retries: 20
 
@@ -60,9 +60,9 @@ services:
     env_file: .env
     environment:
       PGHOST: db
-      PGUSER: ledger
+      PGUSER: doti
       PGPASSWORD: ${POSTGRES_PASSWORD}
-      PGDATABASE: ledger
+      PGDATABASE: doti
     volumes:
       - ./backup.sh:/backup.sh:ro
       - ${BACKUP_DIR:-./backups}:/backups

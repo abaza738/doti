@@ -1,5 +1,5 @@
-// Package workledger embeds the OpenAPI spec and SQL migrations and runs them.
-package workledger
+// Package doti embeds the OpenAPI spec and SQL migrations and runs them.
+package doti
 
 import (
 	"context"

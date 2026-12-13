@@ -1,4 +1,4 @@
-# Work Ledger
+# doti
 
 A personal work tracker for one person: what you did, what you owe people, what they owe you, your goals, and evidence for your next review.
 
@@ -98,19 +98,19 @@ Connect the repository in Pages with these build settings:
 | Env: `NUXT_PUBLIC_API_BASE` | `https://api.example.com` |
 | Env: `NODE_VERSION` | `24` |
 
-The build writes `_redirects` (SPA fallback) and `_headers` (CSP with `connect-src` set to the API). Add the custom domain, for example `ledger.example.com`.
+The build writes `_redirects` (SPA fallback) and `_headers` (CSP with `connect-src` set to the API). Add the custom domain, for example `doti.example.com`.
 
 ### Backend (server)
 
 1. Point DNS for `api.example.com` at the server.
-2. Copy `deploy/` to `/opt/ledger` on the server.
-3. Fill `/opt/ledger/.env` from `deploy/.env.example`.
+2. Copy `deploy/` to `/opt/doti` on the server.
+3. Fill `/opt/doti/.env` from `deploy/.env.example`.
 4. Start it:
    ```sh
    docker compose up -d
    ```
 
-Caddy gets the certificate on first start. CI pushes the API image to `ghcr.io/<owner>/work-ledger-api` on every push to `main`. To update the server:
+Caddy gets the certificate on first start. CI pushes the API image to `ghcr.io/<owner>/doti-api` on every push to `main`. To update the server:
 
 ```sh
 cd deploy && DEPLOY_HOST=root@your-server ./deploy.sh
@@ -136,7 +136,7 @@ Restore a dump (replaces the current data):
 
 ```sh
 docker compose stop api
-docker compose exec -T db pg_restore -U ledger -d ledger --clean --if-exists < backups/daily/ledger-2026-12-11.dump
+docker compose exec -T db pg_restore -U doti -d doti --clean --if-exists < backups/daily/doti-2026-12-11.dump
 docker compose start api
 ```
 

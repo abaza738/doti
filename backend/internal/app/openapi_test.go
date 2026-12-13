@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"workledger"
-	"workledger/internal/config"
+	"doti"
+	"doti/internal/config"
 )
 
 // TestOpenAPICoversRoutes keeps openapi.yaml in step with the handlers:
@@ -17,7 +17,7 @@ func TestOpenAPICoversRoutes(t *testing.T) {
 	if len(a.routes) < 50 {
 		t.Fatalf("only %d routes registered", len(a.routes))
 	}
-	spec := string(workledger.OpenAPI)
+	spec := string(doti.OpenAPI)
 	for _, r := range a.routes {
 		method, path, _ := strings.Cut(r, " ")
 		start := strings.Index(spec, "\n  "+path+":\n")

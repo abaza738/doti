@@ -16,15 +16,15 @@ import (
 	"testing"
 	"time"
 
+	"doti"
+	"doti/internal/config"
+	"doti/internal/dates"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
-	"workledger"
-	"workledger/internal/config"
-	"workledger/internal/dates"
 )
 
-const front = "http://ledger.test"
+const front = "http://doti.test"
 
 var (
 	pool *pgxpool.Pool
@@ -52,7 +52,7 @@ func TestMain(m *testing.M) {
 	}
 	ctx := context.Background()
 	ctr, err := postgres.Run(ctx, "postgres:16-alpine",
-		postgres.WithDatabase("ledger"), postgres.WithUsername("ledger"), postgres.WithPassword("ledger"),
+		postgres.WithDatabase("doti"), postgres.WithUsername("doti"), postgres.WithPassword("doti"),
 		postgres.BasicWaitStrategies())
 	if err != nil {
 		fmt.Println("postgres container:", err)
@@ -61,7 +61,7 @@ func TestMain(m *testing.M) {
 	dsn, _ := ctr.ConnectionString(ctx, "sslmode=disable")
 	pool, err = pgxpool.New(ctx, dsn)
 	if err == nil {
-		err = workledger.Migrate(ctx, pool)
+		err = doti.Migrate(ctx, pool)
 	}
 	if err != nil {
 		fmt.Println("migrate:", err)

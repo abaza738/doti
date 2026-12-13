@@ -23,7 +23,7 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
-      title: 'Work Ledger',
+      title: 'doti',
       htmlAttrs: { lang: 'en' },
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
@@ -33,7 +33,7 @@ export default defineNuxtConfig({
       // Sets the theme before first paint so dark mode does not flash light.
       // Its hash goes into the CSP by scripts/csp.mjs.
       script: [{
-        innerHTML: `try{var t=localStorage.getItem('wl-theme')||'system';if(t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`,
+        innerHTML: `try{var t=localStorage.getItem('doti-theme')||'system';if(t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`,
         tagPriority: 'critical',
       }],
     },

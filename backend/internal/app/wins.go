@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"doti/internal/dates"
+	"doti/internal/db"
 	"github.com/google/uuid"
-	"workledger/internal/dates"
-	"workledger/internal/db"
 )
 
 type winInput struct {

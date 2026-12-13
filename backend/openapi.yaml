@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: Work Ledger API
+  title: doti API
   version: 1.0.0
   description: |
-    JSON API for Work Ledger. Auth is a `wl_session` cookie set by the OAuth flow.
+    JSON API for doti. Auth is a `doti_session` cookie set by the OAuth flow.
     State-changing requests must send `Content-Type: application/json` and an `Origin`
     matching the frontend, or they get 403. Dates are `YYYY-MM-DD`, times RFC 3339.
 servers:
@@ -585,7 +585,7 @@ paths:
 
 components:
   securitySchemes:
-    session: { type: apiKey, in: cookie, name: wl_session }
+    session: { type: apiKey, in: cookie, name: doti_session }
 
   parameters:
     ID: { name: id, in: path, required: true, schema: { type: string, format: uuid } }

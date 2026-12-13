@@ -1,4 +1,4 @@
-module workledger
+module doti
 
 go 1.27.3
 

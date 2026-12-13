@@ -13,10 +13,10 @@ import (
 	"time"
 	_ "time/tzdata" // distroless has no zoneinfo
 
+	"doti"
+	"doti/internal/app"
+	"doti/internal/config"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"workledger"
-	"workledger/internal/app"
-	"workledger/internal/config"
 )
 
 func main() {
@@ -75,14 +75,14 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
-	if err := workledger.Migrate(ctx, pool); err != nil {
+	if err := doti.Migrate(ctx, pool); err != nil {
 		return fmt.Errorf("migrations: %w", err)
 	}
 	mailer := app.NewSMTPMailer(cfg)
 	if mailer == nil {
 		log.Warn("SMTP_HOST not set: reminder emails are off")
 	}
-	a := app.New(cfg, pool, log, mailer, workledger.OpenAPI)
+	a := app.New(cfg, pool, log, mailer, doti.OpenAPI)
 	go a.RunScheduler(ctx)
 
 	// Request contexts end on shutdown so open event streams let go.

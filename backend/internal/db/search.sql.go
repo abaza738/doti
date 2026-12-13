@@ -8,8 +8,8 @@ package db
 import (
 	"context"
 
+	"doti/internal/dates"
 	"github.com/google/uuid"
-	"workledger/internal/dates"
 )
 
 const searchCheckins = `-- name: SearchCheckins :many

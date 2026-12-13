@@ -3,7 +3,7 @@ import type { Me, MeUpdate } from '~/types'
 import { ApiFailure } from '~/composables/useApi'
 import { todayIn } from '~/utils/dates'
 
-const THEME_KEY = 'wl-theme'
+const THEME_KEY = 'doti-theme'
 
 export const useMe = defineStore('me', () => {
   const me = ref<Me | null>(null)
@@ -22,7 +22,7 @@ export const useMe = defineStore('me', () => {
 
   async function load() {
     // No hint cookie means no session: skip the call (and its 401 in the console).
-    if (!/(^|;\s*)wl_signed_in=1/.test(document.cookie)) {
+    if (!/(^|;\s*)doti_signed_in=1/.test(document.cookie)) {
       if (me.value) return ended() // signed out in another tab
       me.value = null
       loaded.value = true

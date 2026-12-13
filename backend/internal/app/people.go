@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"time"
 
+	"doti/internal/dates"
+	"doti/internal/db"
 	"github.com/google/uuid"
-	"workledger/internal/dates"
-	"workledger/internal/db"
 )
 
 type personInput struct {

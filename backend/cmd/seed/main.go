@@ -10,11 +10,11 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"doti"
+	"doti/internal/dates"
+	"doti/internal/db"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"workledger"
-	"workledger/internal/dates"
-	"workledger/internal/db"
 )
 
 func main() {
@@ -41,7 +41,7 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
-	if err := workledger.Migrate(ctx, pool); err != nil {
+	if err := doti.Migrate(ctx, pool); err != nil {
 		return err
 	}
 	q := db.New(pool)

@@ -7,8 +7,8 @@ import (
 	"time"
 	"unicode"
 
-	"workledger/internal/dates"
-	"workledger/internal/db"
+	"doti/internal/dates"
+	"doti/internal/db"
 )
 
 func userLoc(u db.User) *time.Location {

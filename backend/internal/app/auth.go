@@ -16,17 +16,17 @@ import (
 	"strings"
 	"time"
 
+	"doti/internal/db"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/endpoints"
-	"workledger/internal/db"
 )
 
 const (
-	sessionCookie  = "wl_session"
-	hintCookie     = "wl_signed_in" // readable by the frontend; holds no secret
-	oauthCookie    = "wl_oauth"
+	sessionCookie  = "doti_session"
+	hintCookie     = "doti_signed_in" // readable by the frontend; holds no secret
+	oauthCookie    = "doti_oauth"
 	sessionTTL     = 30 * 24 * time.Hour
 	sessionRefresh = 15 * 24 * time.Hour
 )
@@ -437,7 +437,7 @@ func (a *App) testLogin(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !a.cfg.EmailAllowed(in.Email) {
-		return &apiError{Status: 403, Code: "not_allowed", Message: "This account is not allowed to use Work Ledger."}
+		return &apiError{Status: 403, Code: "not_allowed", Message: "This account is not allowed to use doti."}
 	}
 	id, err := a.findOrCreateUser(r.Context(), "", profile{Email: in.Email}, in.TimeZone)
 	if err != nil {

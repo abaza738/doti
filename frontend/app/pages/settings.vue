@@ -91,7 +91,7 @@ async function pickFile(e: Event) {
     importFile.value = JSON.parse(await file.text())
     preview.value = (await api.post<ImportResult>('/api/import', importFile.value, { dry_run: 'true' })).counts
   } catch (err) {
-    toasts.error(err instanceof ApiFailure ? err.message : 'This file is not a Work Ledger export.')
+    toasts.error(err instanceof ApiFailure ? err.message : 'This file is not a doti export.')
     if (fileInput.value) fileInput.value.value = ''
   }
 }

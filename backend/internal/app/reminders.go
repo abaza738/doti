@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"doti/internal/config"
+	"doti/internal/dates"
+	"doti/internal/db"
 	"github.com/wneessen/go-mail"
-	"workledger/internal/config"
-	"workledger/internal/dates"
-	"workledger/internal/db"
 )
 
 type Mail struct {
@@ -197,9 +197,9 @@ func (a *App) digestMail(u db.User, today dates.Date, items []db.DigestItemsRow)
 	unsub := a.unsubscribeURL(u.ID, "digest")
 	return Mail{
 		To:      u.Email,
-		Subject: fmt.Sprintf("Work Ledger: %d item(s) need attention", len(items)),
-		Text:    strings.Join(lines, "\n") + "\n\nOpen Work Ledger: " + link + "\n\nTurn off this reminder: " + unsub + "\n",
-		HTML:    mailHTML("Due today or overdue", lines, link, "Open Work Ledger", unsub),
+		Subject: fmt.Sprintf("doti: %d item(s) need attention", len(items)),
+		Text:    strings.Join(lines, "\n") + "\n\nOpen doti: " + link + "\n\nTurn off this reminder: " + unsub + "\n",
+		HTML:    mailHTML("Due today or overdue", lines, link, "Open doti", unsub),
 	}
 }
 
@@ -209,9 +209,9 @@ func (a *App) sendTestEmail(w http.ResponseWriter, r *http.Request) error {
 	}
 	u := currentUser(r)
 	link := a.cfg.FrontendURL + "/settings"
-	lines := []string{"This is a test email from Work Ledger. Reminders will look like this."}
+	lines := []string{"This is a test email from doti. Reminders will look like this."}
 	err := a.mailer.Send(r.Context(), Mail{
-		To: u.Email, Subject: "Work Ledger test email",
+		To: u.Email, Subject: "doti test email",
 		Text: lines[0] + "\n\n" + link + "\n",
 		HTML: mailHTML("Test email", lines, link, "Open settings", a.unsubscribeURL(u.ID, "digest")),
 	})

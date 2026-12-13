@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"doti/internal/dates"
+	"doti/internal/db"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
-	"workledger/internal/dates"
-	"workledger/internal/db"
 )
 
 func TestSessionsCannotOverlap(t *testing.T) {

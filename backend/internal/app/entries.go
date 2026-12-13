@@ -6,9 +6,9 @@ import (
 	"slices"
 	"time"
 
+	"doti/internal/dates"
+	"doti/internal/db"
 	"github.com/google/uuid"
-	"workledger/internal/dates"
-	"workledger/internal/db"
 )
 
 // An entry is a line about work. Unfinished it is a task and shows on Now;

@@ -55,7 +55,7 @@ const completing = ref(false)
 const completed = ref<WeeklyReview | null>(null)
 // Each week has its own reflection, kept on this device until the review is completed.
 const notes = ref('')
-const draftKey = (week: string) => `wl-review-draft:${week}`
+const draftKey = (week: string) => `doti-review-draft:${week}`
 watch(() => r.value?.weekStart, (w) => {
   completed.value = null
   notes.value = w ? localStorage.getItem(draftKey(w)) ?? r.value?.review?.notes ?? '' : ''

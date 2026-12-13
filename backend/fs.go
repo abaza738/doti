@@ -1,4 +1,4 @@
-package workledger
+package doti
 
 import "io/fs"
 

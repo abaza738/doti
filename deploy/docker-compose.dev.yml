@@ -1,6 +1,6 @@
 # Local development: Postgres and the API with live reload.
 #   docker compose -f deploy/docker-compose.dev.yml up --watch
-name: work-ledger-dev
+name: doti-dev
 services:
   api:
     image: golang:1.27-alpine
@@ -8,7 +8,7 @@ services:
     command: go run ./cmd/api
     env_file: ../backend/.env
     environment:
-      DATABASE_URL: postgres://ledger:ledger@db:5432/ledger?sslmode=disable
+      DATABASE_URL: postgres://doti:doti@db:5432/doti?sslmode=disable
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -28,15 +28,15 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: ledger
-      POSTGRES_PASSWORD: ledger
-      POSTGRES_DB: ledger
+      POSTGRES_USER: doti
+      POSTGRES_PASSWORD: doti
+      POSTGRES_DB: doti
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - devdb:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ledger"]
+      test: ["CMD-SHELL", "pg_isready -U doti"]
       interval: 5s
       retries: 10
 

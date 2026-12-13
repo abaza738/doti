@@ -15,7 +15,7 @@ prune() { # dir keep
 
 run_backup() {
   day=$(date -u +%F)
-  file=/backups/daily/ledger-$day.dump
+  file=/backups/daily/doti-$day.dump
   pg_dump --format=custom --no-owner --file="$file.tmp" && mv "$file.tmp" "$file"
   [ "$(date -u +%u)" = 7 ] && cp "$file" /backups/weekly/
   prune /backups/daily 14

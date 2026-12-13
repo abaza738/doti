@@ -10,8 +10,8 @@ import (
 	"encoding/json"
 	"time"
 
+	"doti/internal/dates"
 	"github.com/google/uuid"
-	"workledger/internal/dates"
 )
 
 const exportClockPeriods = `-- name: ExportClockPeriods :many
