@@ -21,5 +21,6 @@ onMounted(() => useMe().applyTheme())
     <div class="mt-6 flex flex-col gap-2">
       <a :href="start('google')" class="btn btn-primary w-full">Sign in with Google</a>
     </div>
+    <p class="meta mt-4"><a href="/privacy" class="underline">Privacy</a> · <a href="/terms" class="underline">Terms</a></p>
   </div>
 </template>
