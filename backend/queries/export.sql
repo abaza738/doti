@@ -71,8 +71,8 @@ where s.user_id = $1 and s.deleted_at is null order by s.started_at;
 -- name: ExportClockPeriods :many
 select id, user_id, started_at, ended_at, created_at from clock_periods where user_id = $1 order by started_at;
 
--- Time that overlaps time already on the account is skipped, so importing a
--- file twice does not fail.
+-- Time that overlaps time already on the account is skipped instead of failing
+-- the import.
 -- name: ImportWorkSession :exec
 insert into work_sessions (id, user_id, entry_id, started_at, ended_at, created_at)
 values (@id, @user_id, @entry_id, @started_at, @ended_at, @created_at)
@@ -82,3 +82,15 @@ on conflict do nothing;
 insert into clock_periods (id, user_id, started_at, ended_at, created_at)
 values (@id, @user_id, @started_at, @ended_at, @created_at)
 on conflict do nothing;
+
+-- Every id the account already holds, so an import can tell what it has.
+-- name: AccountIDs :many
+select id, (deleted_at is not null)::bool as deleted from people where people.user_id = @user_id
+union all select id, deleted_at is not null from commitments where commitments.user_id = @user_id
+union all select id, deleted_at is not null from goals where goals.user_id = @user_id
+union all select id, deleted_at is not null from goal_checkins where goal_checkins.user_id = @user_id
+union all select id, deleted_at is not null from entries where entries.user_id = @user_id
+union all select id, deleted_at is not null from wins where wins.user_id = @user_id
+union all select id, deleted_at is not null from weekly_reviews where weekly_reviews.user_id = @user_id
+union all select id, deleted_at is not null from work_sessions where work_sessions.user_id = @user_id
+union all select id, false from clock_periods where clock_periods.user_id = @user_id;

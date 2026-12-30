@@ -219,7 +219,8 @@ export const useData = defineStore('data', () => {
 
   /** Swap a temporary item for the saved one in every list. */
   function replace<T extends { id: string }>(resource: Resource, tempId: string, item: T, today: string) {
-    renderKeys.set(item.id, tempId)
+    // Already brought in by a refetch: a new key now would fade the row out and in.
+    if (Object.values(lists).some(l => l.resource === resource && l.items.some(x => hasId(x) && x.id === tempId))) renderKeys.set(item.id, tempId)
     for (const l of Object.values(lists)) {
       if (l.resource !== resource) continue
       const had = l.items.some(x => hasId(x) && x.id === tempId)

@@ -6,6 +6,7 @@ services:
     image: golang:1.27-alpine
     working_dir: /src
     command: go run ./cmd/api
+    restart: unless-stopped
     env_file: ../backend/.env
     environment:
       DATABASE_URL: postgres://doti:doti@db:5432/doti?sslmode=disable
@@ -27,6 +28,7 @@ services:
 
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: doti
       POSTGRES_PASSWORD: doti

@@ -13,8 +13,17 @@ export const useMe = defineStore('me', () => {
   const now = ref(new Date())
   if (import.meta.client) setInterval(() => (now.value = new Date()), 60_000)
 
+  /** The zone from Settings; the device's until it is known, or when this browser does not know it. */
+  const timeZone = computed(() => {
+    const device = Intl.DateTimeFormat().resolvedOptions().timeZone
+    try {
+      return new Intl.DateTimeFormat('en', { timeZone: me.value?.timeZone ?? device }).resolvedOptions().timeZone
+    } catch {
+      return device
+    }
+  })
   /** The user's local today, recomputed every minute. */
-  const today = computed(() => todayIn(me.value?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, now.value))
+  const today = computed(() => todayIn(timeZone.value, now.value))
   const weekStart = computed(() => me.value?.weekStart ?? 1)
 
   /** The session is over: a fresh start at sign-in, so nothing of it stays in memory. */
@@ -71,5 +80,5 @@ export const useMe = defineStore('me', () => {
   }
   if (import.meta.client) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme)
 
-  return { me, loaded, unreachable, today, weekStart, load, update, applyTheme }
+  return { me, loaded, unreachable, timeZone, today, weekStart, load, update, applyTheme }
 })

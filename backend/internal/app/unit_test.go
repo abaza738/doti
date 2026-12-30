@@ -136,20 +136,13 @@ func TestPlanImportRemapsIDs(t *testing.T) {
 			{ID: w2, GoalID: &missing, EntryID: &le}, // second win on same entry gets unlinked
 		},
 	}
-	n := 0
-	fresh := map[uuid.UUID]bool{}
-	plan := planImport(in, map[string]uuid.UUID{"bob": existingBob}, func() uuid.UUID {
-		n++
-		id := uuid.New()
-		fresh[id] = true
-		return id
-	})
-	d := plan.data
-	if len(d.People) != 1 || d.People[0].Name != "Alice" || !fresh[d.People[0].ID] {
+	acc := accountState{userID: uuid.New(), people: map[string]uuid.UUID{"bob": existingBob}}
+	d := planImport(in, acc).data
+	if len(d.People) != 1 || d.People[0].Name != "Alice" || d.People[0].ID == pAlice {
 		t.Fatalf("people: %+v", d.People)
 	}
 	newAlice, newLE, newG := d.People[0].ID, d.Entries[0].ID, d.Goals[0].ID
-	if !fresh[newLE] || !fresh[newG] || newLE == le || newG == g {
+	if newLE == le || newG == g {
 		t.Fatal("entries and goals need new ids")
 	}
 	if len(d.EntryPeople) != 2 || d.EntryPeople[0].PersonID != newAlice || d.EntryPeople[1].PersonID != existingBob {
@@ -167,8 +160,9 @@ func TestPlanImportRemapsIDs(t *testing.T) {
 	if d.Wins[1].GoalID != nil || d.Wins[1].EntryID != nil {
 		t.Fatal("win 2 should be unlinked")
 	}
-	if !plan.mergedPeople[existingBob] {
-		t.Fatal("bob should merge")
+	// another account gets other ids from the same file
+	if o := planImport(in, accountState{userID: uuid.New()}).data; o.Entries[0].ID == newLE {
+		t.Fatal("two accounts share an id")
 	}
 }
 

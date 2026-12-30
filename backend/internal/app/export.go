@@ -140,38 +140,71 @@ func writeCSV(w interface{ Write([]byte) (int, error) }, rows any) error {
 
 // --- import ---
 
-// importPlan is the export data with fresh ids and remapped links. People
-// whose name matches an existing person are merged into that person.
+// importPlan is the export data with new ids and remapped links. People whose
+// name matches an existing person are merged into that person.
 type importPlan struct {
-	data         ExportData
-	mergedPeople map[uuid.UUID]bool // new-side ids that point at existing people
+	data ExportData
 }
 
-// planImport assigns new ids and rewrites every link. Rows that point at
-// something missing from the file are dropped (join rows, commitments,
+// accountState is what an import has to know about the account it goes into.
+type accountState struct {
+	userID uuid.UUID
+	people map[string]uuid.UUID // lower-case name to id
+	ids    map[uuid.UUID]bool   // every id on the account; true when deleted
+	won    map[uuid.UUID]bool   // entries that already have a win
+}
+
+// planImport assigns new ids and rewrites every link. A new id is derived from
+// the user and the id in the file, so a row that was imported before is found
+// again and left as it is. A row that was deleted since is added back. Rows that
+// point at something missing from the file are dropped (join rows, commitments,
 // check-ins) or unlinked (a win's goal or entry).
-func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func() uuid.UUID) importPlan {
+func planImport(in ExportData, acc accountState) importPlan {
 	out := ExportData{Version: in.Version}
-	merged := map[uuid.UUID]bool{}
+	taken := map[uuid.UUID]bool{}
+	for id, deleted := range acc.ids {
+		taken[id] = deleted
+	}
 	ids := map[uuid.UUID]uuid.UUID{}
-	remap := func(old uuid.UUID) uuid.UUID {
-		id := newID()
+	// find returns the row's id on this account and whether it is there now.
+	find := func(old uuid.UUID) (uuid.UUID, bool) {
+		if old == uuid.Nil { // no id in the file
+			return uuid.New(), false
+		}
+		if deleted, ok := taken[old]; ok && !deleted { // this account's own export
+			return old, true
+		}
+		id := uuid.NewSHA1(acc.userID, old[:])
+		deleted, ok := taken[id]
+		for ok && deleted {
+			id = uuid.NewSHA1(acc.userID, id[:])
+			deleted, ok = taken[id]
+		}
+		return id, ok
+	}
+	// remap links the row to its id and says whether it has to be added.
+	remap := func(old uuid.UUID) (uuid.UUID, bool) {
+		id, here := find(old)
 		ids[old] = id
-		return id
+		taken[id] = false
+		return id, !here
 	}
 
 	byName := map[string]uuid.UUID{}
-	for k, v := range existingPeople {
+	for k, v := range acc.people {
 		byName[k] = v
 	}
 	for _, p := range in.People {
+		if id, here := find(p.ID); here { // also when renamed since
+			ids[p.ID] = id
+			continue
+		}
 		key := strings.ToLower(strings.TrimSpace(p.Name))
 		if id, ok := byName[key]; ok {
 			ids[p.ID] = id
-			merged[id] = true
 			continue
 		}
-		p.ID = remap(p.ID)
+		p.ID, _ = remap(p.ID)
 		byName[key] = p.ID
 		out.People = append(out.People, p)
 	}
@@ -181,11 +214,19 @@ func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func()
 			continue
 		}
 		c.PersonID = p
-		c.ID = remap(c.ID)
+		id, add := remap(c.ID)
+		if !add {
+			continue
+		}
+		c.ID = id
 		out.Commitments = append(out.Commitments, c)
 	}
 	for _, g := range in.Goals {
-		g.ID = remap(g.ID)
+		id, add := remap(g.ID)
+		if !add {
+			continue
+		}
+		g.ID = id
 		out.Goals = append(out.Goals, g)
 	}
 	for _, c := range in.GoalCheckins {
@@ -194,7 +235,11 @@ func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func()
 			continue
 		}
 		c.GoalID = g
-		c.ID = remap(c.ID)
+		id, add := remap(c.ID)
+		if !add {
+			continue
+		}
+		c.ID = id
 		out.GoalCheckins = append(out.GoalCheckins, c)
 	}
 	opt := func(id *uuid.UUID) *uuid.UUID {
@@ -206,8 +251,14 @@ func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func()
 		}
 		return nil
 	}
+	added := map[uuid.UUID]bool{}
 	for _, e := range in.Entries {
-		e.ID, e.GoalID, e.CommitmentID = remap(e.ID), opt(e.GoalID), opt(e.CommitmentID)
+		id, add := remap(e.ID)
+		if !add {
+			continue
+		}
+		added[id] = true
+		e.ID, e.GoalID, e.CommitmentID = id, opt(e.GoalID), opt(e.CommitmentID)
 		if e.Status == "active" { // an import never adds a second running timer
 			e.Status = "open"
 		}
@@ -216,13 +267,20 @@ func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func()
 	for _, j := range in.EntryPeople {
 		e, ok1 := ids[j.EntryID]
 		p, ok2 := ids[j.PersonID]
-		if ok1 && ok2 {
+		if ok1 && ok2 && added[e] { // an entry already here keeps the people it has
 			out.EntryPeople = append(out.EntryPeople, db.EntryPerson{EntryID: e, PersonID: p})
 		}
 	}
 	linked := map[uuid.UUID]bool{}
+	for id := range acc.won {
+		linked[id] = true
+	}
 	for _, w := range in.Wins {
-		w.ID, w.GoalID, w.EntryID = remap(w.ID), opt(w.GoalID), opt(w.EntryID)
+		id, add := remap(w.ID)
+		if !add {
+			continue
+		}
+		w.ID, w.GoalID, w.EntryID = id, opt(w.GoalID), opt(w.EntryID)
 		if w.EntryID != nil {
 			if linked[*w.EntryID] {
 				w.EntryID = nil
@@ -233,7 +291,11 @@ func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func()
 		out.Wins = append(out.Wins, w)
 	}
 	for _, r := range in.WeeklyReviews {
-		r.ID = remap(r.ID)
+		id, add := remap(r.ID)
+		if !add {
+			continue
+		}
+		r.ID = id
 		out.WeeklyReviews = append(out.WeeklyReviews, r)
 	}
 	// What ran during the export ends at the export.
@@ -249,20 +311,28 @@ func planImport(in ExportData, existingPeople map[string]uuid.UUID, newID func()
 		if !ok {
 			continue
 		}
-		s.ID, s.EntryID = remap(s.ID), eid
+		id, add := remap(s.ID)
+		if !add {
+			continue
+		}
+		s.ID, s.EntryID = id, eid
 		if s.EndedAt == nil {
 			s.EndedAt = endAt(s.StartedAt)
 		}
 		out.WorkSessions = append(out.WorkSessions, s)
 	}
 	for _, c := range in.ClockPeriods {
-		c.ID = remap(c.ID)
+		id, add := remap(c.ID)
+		if !add {
+			continue
+		}
+		c.ID = id
 		if c.EndedAt == nil {
 			c.EndedAt = endAt(c.StartedAt)
 		}
 		out.ClockPeriods = append(out.ClockPeriods, c)
 	}
-	return importPlan{data: out, mergedPeople: merged}
+	return importPlan{data: out}
 }
 
 func (p importPlan) counts(mergedFromFile int) map[string]any {
@@ -350,6 +420,34 @@ func validateImport(d ExportData) error {
 	return nil
 }
 
+func (a *App) accountState(ctx context.Context, uid uuid.UUID) (accountState, error) {
+	acc := accountState{userID: uid, people: map[string]uuid.UUID{}, ids: map[uuid.UUID]bool{}, won: map[uuid.UUID]bool{}}
+	people, err := a.q.ExportPeople(ctx, uid)
+	if err != nil {
+		return acc, err
+	}
+	for _, p := range people {
+		acc.people[strings.ToLower(p.Name)] = p.ID
+	}
+	rows, err := a.q.AccountIDs(ctx, uid)
+	if err != nil {
+		return acc, err
+	}
+	for _, r := range rows {
+		acc.ids[r.ID] = r.Deleted
+	}
+	wins, err := a.q.ExportWins(ctx, uid)
+	if err != nil {
+		return acc, err
+	}
+	for _, w := range wins {
+		if w.EntryID != nil {
+			acc.won[*w.EntryID] = true
+		}
+	}
+	return acc, nil
+}
+
 func (a *App) importData(w http.ResponseWriter, r *http.Request) error {
 	var in ExportData
 	if err := decode(r, &in); err != nil {
@@ -363,15 +461,11 @@ func (a *App) importData(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	uid := currentUser(r).ID
-	existing, err := a.q.ExportPeople(ctx, uid)
+	acc, err := a.accountState(ctx, uid)
 	if err != nil {
 		return err
 	}
-	byName := map[string]uuid.UUID{}
-	for _, p := range existing {
-		byName[strings.ToLower(p.Name)] = p.ID
-	}
-	plan := planImport(in, byName, uuid.New)
+	plan := planImport(in, acc)
 	counts := plan.counts(len(in.People) - len(plan.data.People))
 	if r.URL.Query().Get("dry_run") == "true" {
 		return ok(w, map[string]any{"dryRun": true, "counts": counts})

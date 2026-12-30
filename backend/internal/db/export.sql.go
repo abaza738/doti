@@ -14,6 +14,44 @@ import (
 	"github.com/google/uuid"
 )
 
+const accountIDs = `-- name: AccountIDs :many
+select id, (deleted_at is not null)::bool as deleted from people where people.user_id = $1
+union all select id, deleted_at is not null from commitments where commitments.user_id = $1
+union all select id, deleted_at is not null from goals where goals.user_id = $1
+union all select id, deleted_at is not null from goal_checkins where goal_checkins.user_id = $1
+union all select id, deleted_at is not null from entries where entries.user_id = $1
+union all select id, deleted_at is not null from wins where wins.user_id = $1
+union all select id, deleted_at is not null from weekly_reviews where weekly_reviews.user_id = $1
+union all select id, deleted_at is not null from work_sessions where work_sessions.user_id = $1
+union all select id, false from clock_periods where clock_periods.user_id = $1
+`
+
+type AccountIDsRow struct {
+	ID      uuid.UUID `json:"id"`
+	Deleted bool      `json:"deleted"`
+}
+
+// Every id the account already holds, so an import can tell what it has.
+func (q *Queries) AccountIDs(ctx context.Context, userID uuid.UUID) ([]AccountIDsRow, error) {
+	rows, err := q.db.Query(ctx, accountIDs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AccountIDsRow{}
+	for rows.Next() {
+		var i AccountIDsRow
+		if err := rows.Scan(&i.ID, &i.Deleted); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportClockPeriods = `-- name: ExportClockPeriods :many
 select id, user_id, started_at, ended_at, created_at from clock_periods where user_id = $1 order by started_at
 `
@@ -733,8 +771,8 @@ type ImportWorkSessionParams struct {
 	CreatedAt time.Time  `json:"createdAt"`
 }
 
-// Time that overlaps time already on the account is skipped, so importing a
-// file twice does not fail.
+// Time that overlaps time already on the account is skipped instead of failing
+// the import.
 func (q *Queries) ImportWorkSession(ctx context.Context, arg ImportWorkSessionParams) error {
 	_, err := q.db.Exec(ctx, importWorkSession,
 		arg.ID,

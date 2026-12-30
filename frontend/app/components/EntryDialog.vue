@@ -2,8 +2,8 @@
 // Edit an entry, finished or not, and the sessions that make up its time.
 import type { Entry, Goal, Page, WorkSession } from '~/types'
 import { ApiFailure } from '~/composables/useApi'
-import { atOnOrAfter, clockTime, formatDuration } from '~/utils/time'
-import { toDay } from '~/utils/dates'
+import { atOnOrAfter, clockTime, formatDuration, momentAt } from '~/utils/time'
+import { todayIn } from '~/utils/dates'
 import { check, entrySchema } from '~/utils/schemas'
 
 const props = defineProps<{ entryId: string }>()
@@ -44,9 +44,9 @@ async function save() {
   if (await actions.updateEntry(props.entryId, done.value ? r.data : rest).catch(() => undefined)) open.value = false
 }
 
-// sessions: shown as date + local times; an end before the start means the next day
-const day = (iso: string) => toDay(new Date(iso))
-const toIso = (d: string, hhmm: string) => new Date(`${d}T${hhmm}`).toISOString()
+// sessions: shown as date + times in the zone from Settings; an end before the start means the next day
+const day = (iso: string) => todayIn(me.timeZone, new Date(iso))
+const toIso = (d: string, hhmm: string) => momentAt(d, hhmm, me.timeZone)
 const errors = reactive(new Map<string, string>())
 function message(e: unknown, field = 'endedAt') {
   if (e instanceof ApiFailure) return e.fields[field] ?? e.fields.startedAt ?? e.message
@@ -55,10 +55,10 @@ function message(e: unknown, field = 'endedAt') {
 async function changeSession(s: WorkSession, part: 'date' | 'from' | 'to', value: string) {
   if (!value) return
   const d = part === 'date' ? value : day(s.startedAt)
-  const from = part === 'from' ? value : clockTime(s.startedAt)
+  const from = part === 'from' ? value : clockTime(s.startedAt, me.timeZone)
   const startedAt = toIso(d, from)
   const change: { startedAt: string; endedAt?: string } = { startedAt }
-  if (s.endedAt) change.endedAt = atOnOrAfter(startedAt, part === 'to' ? value : clockTime(s.endedAt)) ?? s.endedAt
+  if (s.endedAt) change.endedAt = atOnOrAfter(startedAt, part === 'to' ? value : clockTime(s.endedAt, me.timeZone), me.timeZone) ?? s.endedAt
   errors.delete(s.id)
   try {
     await actions.updateSession(s.id, change)
@@ -72,7 +72,7 @@ async function addTime() {
   errors.delete('add')
   if (!add.from || !add.to) return void errors.set('add', 'Give a start and an end')
   const startedAt = toIso(add.date, add.from)
-  const endedAt = atOnOrAfter(startedAt, add.to)!
+  const endedAt = atOnOrAfter(startedAt, add.to, me.timeZone)!
   try {
     await actions.addSession(props.entryId, startedAt, endedAt)
     Object.assign(add, { from: '', to: '' })
@@ -136,9 +136,9 @@ const seconds = (s: WorkSession) => Math.max(0, ((s.endedAt ? Date.parse(s.ended
         <li v-for="s in sessions.data?.items ?? []" :key="s.id" class="py-2">
           <div class="flex flex-wrap items-center gap-2">
             <input type="date" class="field w-[150px]" :value="day(s.startedAt)" aria-label="Date" @change="changeSession(s, 'date', ($event.target as HTMLInputElement).value)">
-            <input type="time" class="field w-[110px]" :value="clockTime(s.startedAt)" aria-label="From" @change="changeSession(s, 'from', ($event.target as HTMLInputElement).value)">
+            <input type="time" class="field w-[110px]" :value="clockTime(s.startedAt, me.timeZone)" aria-label="From" @change="changeSession(s, 'from', ($event.target as HTMLInputElement).value)">
             <span class="meta">to</span>
-            <input v-if="s.endedAt" type="time" class="field w-[110px]" :value="clockTime(s.endedAt)" aria-label="To" @change="changeSession(s, 'to', ($event.target as HTMLInputElement).value)">
+            <input v-if="s.endedAt" type="time" class="field w-[110px]" :value="clockTime(s.endedAt, me.timeZone)" aria-label="To" @change="changeSession(s, 'to', ($event.target as HTMLInputElement).value)">
             <span v-else class="meta w-[110px]">running</span>
             <span class="meta flex-1">{{ formatDuration(seconds(s)) }}</span>
             <button v-if="s.endedAt" type="button" class="btn btn-quiet" @click="actions.deleteSession(s.id).catch(() => {})">Delete</button>

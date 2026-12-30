@@ -237,7 +237,7 @@ onMounted(() => {
         <div v-for="s in sessions" :key="s.id" class="flex items-center justify-between gap-3 p-4">
           <div class="min-w-0">
             <div class="font-medium">{{ deviceLabel(s.userAgent) }}<span v-if="s.current" class="meta font-normal"> · this device</span></div>
-            <div class="meta">Last seen {{ formatDateTime(s.lastSeenAt) }}<span v-if="s.ip"> · {{ s.ip }}</span></div>
+            <div class="meta">Last seen {{ formatDateTime(s.lastSeenAt, store.timeZone) }}<span v-if="s.ip"> · {{ s.ip }}</span></div>
           </div>
           <button v-if="!s.current" class="btn btn-secondary" @click="signOutSession(s.id)">Sign out</button>
         </div>

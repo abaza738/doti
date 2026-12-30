@@ -1,0 +1,42 @@
+# The site, with the API on the same address. HTTPS ends at Cloudflare, and only
+# the tunnel reaches this.
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	@api path /api/* /auth/* /healthz
+	handle @api {
+		reverse_proxy {$API_UPSTREAM:api:8080} {
+			# The visitor's address, for the list of sessions in Settings.
+			header_up X-Forwarded-For {header.Cf-Connecting-Ip}
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	handle {
+		root * /srv
+		encode zstd gzip
+
+		import /etc/caddy/csp.caddy
+		header {
+			X-Content-Type-Options nosniff
+			Referrer-Policy strict-origin-when-cross-origin
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			Cache-Control no-cache
+		}
+
+		# Named after their content, so they are kept for good. A missing one is a 404.
+		handle /_nuxt/* {
+			@found file
+			header @found Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}

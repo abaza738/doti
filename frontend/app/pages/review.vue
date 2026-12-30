@@ -216,7 +216,7 @@ const statRows = (s: ReviewData['stats']) => [
           <li v-for="h in history.items" :key="h.id" class="card p-3">
             <div class="flex flex-wrap justify-between gap-2">
               <span class="font-semibold">{{ weekLabel(h.weekStart, me.today) }}</span>
-              <span v-if="h.completedAt" class="meta">Completed {{ formatDateTime(h.completedAt) }}</span>
+              <span v-if="h.completedAt" class="meta">Completed {{ formatDateTime(h.completedAt, me.timeZone) }}</span>
             </div>
             <p v-if="h.stats" class="meta mt-1">
               {{ h.stats.logEntries }} log entries · {{ h.stats.commitmentsCompleted }} completed · {{ h.stats.openIOwe }} owed by you ·

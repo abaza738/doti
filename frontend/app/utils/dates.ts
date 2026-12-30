@@ -75,6 +75,6 @@ export function weekLabel(weekStart: string, today: string): string {
   return 'Week of ' + formatDay(weekStart, today).replace(/^\w+, /, '')
 }
 
-export function formatDateTime(iso: string): string {
-  return format(new Date(iso), 'MMM d, yyyy, HH:mm')
+export function formatDateTime(iso: string, timeZone: string): string {
+  return formatInTimeZone(iso, timeZone, 'MMM d, yyyy, HH:mm')
 }

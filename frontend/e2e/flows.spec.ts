@@ -73,6 +73,8 @@ test('delete then undo restores the item with its links', async ({ page, context
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   const row = page.locator('li', { hasText: 'Paired on the flaky test' })
   await expect(row).toContainText('Mei Chen')
+  await expect(page.locator('[id^="item-tmp-"]')).toHaveCount(0) // saved, not just shown
+  await expect(row).toHaveCount(1)
 
   await row.getByRole('button', { name: 'Delete entry' }).click()
   await expect(row).toHaveCount(0)

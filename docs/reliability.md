@@ -14,6 +14,7 @@ Version 1.6.1, 2026-12-12.
 ### Now and Focus
 
 - The timer jumped back when Focus was opened or closed. Each page measured the clock against old cached data.
+- A double click on Clock out clocked out and straight back in.
 - Esc left full screen but not Focus.
 - Editing a second task showed the first one's details and could save them over it.
 - Adding time to a task wiped a title being typed.
@@ -30,8 +31,10 @@ Version 1.6.1, 2026-12-12.
 - A save that failed lost what was typed. It now stays on screen with "Try again", and timers count from the first press.
 - An entry added while the list was loading was saved but did not show.
 - Ctrl+Z right after a delete did nothing.
+- Undo for "Marked done" appeared only once the server had answered.
 - Two changes to the same item at the same moment lost one of them.
 - A form left open overnight logged to the day before.
+- Times used the device's time zone, not the one in Settings.
 - The weekly reflection carried over to other weeks. It is now kept per week until completed.
 
 ### Live updates and connection
@@ -48,6 +51,7 @@ Version 1.6.1, 2026-12-12.
 - Signing out without a connection showed the sign-in page while still signed in.
 - An export made while a timer ran imported that time as 0.
 - Deleted tasks were never removed for good.
+- Importing the same file twice added everything twice.
 
 ## Coverage
 
@@ -64,11 +68,7 @@ Version 1.6.1, 2026-12-12.
 
 ## Known limits
 
-- Importing the same file twice adds everything twice.
-- Undo for "Marked done" appears only once the server has answered.
-- Times in the edit window use the device's time zone, not the one in Settings.
-- The development containers do not start again after a reboot.
-- Not tested: Safari, the production server, real Google sign-in, Go's race detector.
+- Not tested: Safari, the production server, real Google sign-in.
 
 ## Running the tests
 

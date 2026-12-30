@@ -223,11 +223,12 @@ test('an ended session goes to sign-in', async ({ page, context }, info) => {
 
 test('an unreachable server is not mistaken for being signed out', async ({ page, context }, info) => {
   await freshUser(context, userFor(30, info.project.name))
-  await page.route(`${API}/**`, r => r.abort())
+  const api = /\/(api|auth|healthz)(\/|$)/ // the site may be on the same address
+  await page.route(api, r => r.abort())
   await page.goto('/now')
   await expect(page.getByText("Can't reach the server.").first()).toBeVisible()
   await expect(page).toHaveURL(/\/now$/)
-  await page.unroute(`${API}/**`)
+  await page.unroute(api)
   await expect(page.getByLabel('What are you working on?')).toBeVisible({ timeout: 15_000 })
 })
 
@@ -344,4 +345,53 @@ test('undo works before the server has confirmed the delete', async ({ page, con
   await page.keyboard.press('Control+z')
   await page.waitForTimeout(2500)
   await expect(page.getByText('Keep me')).toBeVisible()
+})
+
+test('undo works before the server has confirmed "Marked done"', async ({ page, context }, info) => {
+  await freshUser(context, userFor(49, info.project.name))
+  const person = await post(context, '/api/people', { name: 'Kim' })
+  const c = await post(context, '/api/commitments', { personId: person.id, text: 'Send the notes' })
+  let slow = true
+  await page.route('**/api/commitments/*', async (r) => {
+    if (slow) await new Promise(done => setTimeout(done, 1500))
+    slow = false
+    await r.continue()
+  })
+  await page.goto(`/people/${person.id}`)
+  await page.getByLabel('Done: Send the notes').click()
+  await page.getByRole('button', { name: 'Undo' }).click({ timeout: 1000 })
+  await page.waitForTimeout(2500) // the save, then the undo
+  await expect(page.getByLabel('Done: Send the notes')).not.toBeChecked()
+  const list = await (await context.request.get(`${API}/api/commitments`)).json()
+  expect(list.items.find((x: { id: string }) => x.id === c.id).status).toBe('open')
+})
+
+test('a double click on Clock out does not clock back in', async ({ page, context }, info) => {
+  await freshUser(context, userFor(36, info.project.name))
+  await post(context, '/api/clock/in', {})
+  await page.goto('/now')
+  await page.getByRole('button', { name: 'Clock out' }).dblclick({ delay: 60 })
+  await page.waitForTimeout(1000)
+  expect((await now(context)).clock).toBeNull()
+  await expect(page.getByText('Clocked out')).toBeVisible()
+  await page.getByRole('button', { name: 'Clock in' }).click() // one press still works
+  await expect(page.getByText('Clocked in')).toBeVisible()
+})
+
+test.describe('on a device in another time zone', () => {
+  test.use({ timezoneId: 'Asia/Tokyo' })
+  test('times follow the zone in Settings', async ({ page, context }, info) => {
+    await freshUser(context, userFor(50, info.project.name)) // the account is in UTC
+    const e = await post(context, '/api/entries', { text: 'Zoned', date: utcDay() })
+    await post(context, `/api/entries/${e.id}/sessions`, { startedAt: `${utcDay(-1)}T09:00:00Z`, endedAt: `${utcDay(-1)}T10:30:00Z` })
+    await page.goto('/log')
+    await page.getByRole('button', { name: 'Edit entry' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByLabel('From').first()).toHaveValue('09:00')
+    await expect(dialog.getByLabel('To', { exact: true }).first()).toHaveValue('10:30')
+    await dialog.getByLabel('To', { exact: true }).first().fill('11:00')
+    await dialog.getByLabel('To', { exact: true }).first().blur()
+    await expect.poll(async () => (await (await context.request.get(`${API}/api/entries/${e.id}/sessions`)).json()).items[0].endedAt)
+      .toContain('T11:00:00')
+  })
 })

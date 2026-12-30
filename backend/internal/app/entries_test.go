@@ -396,7 +396,7 @@ func TestPlanImportRemapsEntries(t *testing.T) {
 		WorkSessions: []db.ExportWorkSessionsRow{{ID: uuid.New(), EntryID: e1, StartedAt: start}, {ID: uuid.New(), EntryID: missing, StartedAt: start}},
 		ClockPeriods: []db.ExportClockPeriodsRow{{ID: uuid.New(), StartedAt: start}},
 	}
-	d := planImport(in, map[string]uuid.UUID{}, uuid.New).data
+	d := planImport(in, accountState{userID: uuid.New()}).data
 	if len(d.Entries) != 2 || len(d.WorkSessions) != 1 || len(d.ClockPeriods) != 1 {
 		t.Fatalf("rows: %+v", d)
 	}
@@ -445,7 +445,10 @@ func TestExportImportTime(t *testing.T) {
 	export["version"] = 1
 	b.must(400, "POST", "/api/import", export) // the file format from before tasks and the log were one
 	export["version"] = exportVersion
-	b.must(200, "POST", "/api/import", export) // importing twice skips the overlapping time instead of failing
+	b.must(200, "POST", "/api/import", export) // importing twice adds nothing
+	if list := items(b.must(200, "GET", "/api/entries", nil)); len(list) != 1 {
+		t.Fatalf("imported twice: %v", list)
+	}
 }
 
 func TestTaskBadgesAndReview(t *testing.T) {

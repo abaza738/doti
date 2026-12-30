@@ -20,8 +20,9 @@ A personal work tracker for one person: what you did, what you owe people, what 
 
 ## Stack
 
-- Frontend: Nuxt 4 SPA, Tailwind, reka-ui, Pinia, Zod. Hosted on Cloudflare Pages.
-- Backend: Go `net/http`, pgx + sqlc, goose migrations, Postgres 16. Runs in Docker behind Caddy.
+- Frontend: Nuxt 4 SPA, Tailwind, reka-ui, Pinia, Zod. Served by Caddy.
+- Backend: Go `net/http`, pgx + sqlc, goose migrations, Postgres 16.
+- Hosting: Docker Compose behind a Cloudflare Tunnel.
 
 ## Installation
 
@@ -63,7 +64,7 @@ Every variable is explained in its `.env.example`:
 1. In [Cloud Console](https://console.cloud.google.com/apis/credentials), create an OAuth client ID, type "Web application".
 2. Add the redirect URIs:
    - Dev: `http://localhost:8080/auth/google/callback`
-   - Prod: `https://api.example.com/auth/google/callback`
+   - Prod: `https://doti.example.com/auth/google/callback`
 3. Put the ID and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
 ## Testing
@@ -73,50 +74,34 @@ cd backend && make test        # unit + integration (testcontainers, needs Docke
 cd frontend && pnpm typecheck && pnpm lint && pnpm test
 ```
 
-End-to-end tests run against the full stack in Docker (Postgres, the API and Mailpit for email):
+End-to-end tests run against the full stack in Docker (Postgres, the API, the site and Mailpit for email):
 
 ```sh
 docker compose -f deploy/docker-compose.e2e.yml up -d --build --wait
-cd frontend
-NUXT_PUBLIC_API_BASE=http://localhost:8080 pnpm generate
-npx serve -s .output/public -l 3000 &
-pnpm e2e
+cd frontend && pnpm e2e
 docker compose -f ../deploy/docker-compose.e2e.yml down -v
 ```
 
 ## Deployment
 
-### Frontend (Cloudflare Pages)
+Everything runs in Docker on one server. A Cloudflare Tunnel connects it to the domain, so no port has to be open.
 
-Connect the repository in Pages with these build settings:
-
-| Setting | Value |
-| --- | --- |
-| Root directory | `frontend` |
-| Build command | `pnpm generate` |
-| Output directory | `.output/public` |
-| Env: `NUXT_PUBLIC_API_BASE` | `https://api.example.com` |
-| Env: `NODE_VERSION` | `24` |
-
-The build writes `_redirects` (SPA fallback) and `_headers` (CSP with `connect-src` set to the API). Add the custom domain, for example `doti.example.com`.
-
-### Backend (server)
-
-1. Point DNS for `api.example.com` at the server.
-2. Copy `deploy/` to `/opt/doti` on the server.
-3. Fill `/opt/doti/.env` from `deploy/.env.example`.
-4. Start it:
+1. In Cloudflare, create a tunnel (Zero Trust > Networks > Tunnels) and copy its token.
+2. Add a public hostname to the tunnel: `doti.example.com`, service `http://web:80`.
+3. Copy `deploy/` to `/opt/doti` on the server.
+4. Fill `/opt/doti/.env` from `deploy/.env.example`.
+5. Start it:
    ```sh
    docker compose up -d
    ```
 
-Caddy gets the certificate on first start. CI pushes the API image to `ghcr.io/<owner>/doti-api` on every push to `main`. To update the server:
+CI pushes the images to `ghcr.io/<owner>/doti-api` and `ghcr.io/<owner>/doti-web` on every push to `master`. For a fork, set `REGISTRY=ghcr.io/<owner>` in `.env`. To update the server:
 
 ```sh
 cd deploy && DEPLOY_HOST=root@your-server ./deploy.sh
 ```
 
-If the GHCR package is private, run `docker login ghcr.io` on the server once.
+If a GHCR package is private, run `docker login ghcr.io` on the server once.
 
 ## Backups
 

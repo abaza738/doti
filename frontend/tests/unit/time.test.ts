@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from 'vitest'
-import { betterOffset, countUp, atOnOrAfter, clockTime, elapsedSince, formatDuration, formatRunning, formatTimer, offsetFrom } from '~/utils/time'
+import { betterOffset, countUp, atOnOrAfter, clockTime, elapsedSince, formatDuration, formatRunning, formatTimer, momentAt, offsetFrom } from '~/utils/time'
 
 describe('time', () => {
   it('formats durations', () => {
@@ -30,13 +30,21 @@ describe('time', () => {
   })
 
   it('reads a typed stop time as the first such moment after the start', () => {
-    // vitest runs with TZ=America/Los_Angeles; times are local to the device
-    const since = new Date(2026, 11, 10, 17, 42).toISOString() // Thu 17:42
-    expect(atOnOrAfter(since, '18:00')).toBe(new Date(2026, 11, 10, 18, 0).toISOString())
-    expect(atOnOrAfter(since, '09:15')).toBe(new Date(2026, 11, 11, 9, 15).toISOString()) // past midnight
-    expect(atOnOrAfter(since, '17:42')).toBe(since)
-    expect(atOnOrAfter(since, 'nope')).toBeNull()
-    expect(clockTime(since)).toBe('17:42')
+    // vitest runs with TZ=America/Los_Angeles, so none of this may use the device's zone
+    const tz = 'Asia/Amman' // UTC+3
+    const since = '2026-12-10T14:42:00.000Z' // Thu 17:42 there
+    expect(atOnOrAfter(since, '18:00', tz)).toBe('2026-12-10T15:00:00.000Z')
+    expect(atOnOrAfter(since, '9:15', tz)).toBe('2026-12-11T06:15:00.000Z') // past midnight
+    expect(atOnOrAfter(since, '17:42', tz)).toBe(since)
+    expect(atOnOrAfter(since, 'nope', tz)).toBeNull()
+    expect(clockTime(since, tz)).toBe('17:42')
+    expect(clockTime(Date.parse('2026-12-10T21:05:00Z'), tz)).toBe('00:05')
+  })
+
+  it('reads a day and time in the given zone, across a clock change', () => {
+    expect(momentAt('2026-12-10', '17:42', 'Asia/Amman')).toBe('2026-12-10T14:42:00.000Z')
+    expect(momentAt('2026-03-28', '12:00', 'Europe/Berlin')).toBe('2026-03-28T11:00:00.000Z')
+    expect(momentAt('2026-03-29', '12:00', 'Europe/Berlin')).toBe('2026-03-29T10:00:00.000Z')
   })
 })
 

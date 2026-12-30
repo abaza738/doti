@@ -11,6 +11,7 @@ const conn = useConnection()
 const data = useData()
 const { state, active, activeSeconds, done, now } = useNow()
 const actions = useActions()
+const me = useMe()
 
 // A paused task stays in hand: it is back in the queue, but not always first.
 const lastId = ref<string | null>(null)
@@ -137,7 +138,7 @@ onBeforeUnmount(() => {
         <Transition name="turn" mode="out-in"><span :key="figure.main">{{ figure.main }}</span></Transition>
         <span class="figure-secs">{{ figure.secs }}</span>
       </div>
-      <time class="side clock">{{ clockTime(now) }}</time>
+      <time class="side clock">{{ clockTime(now, me.timeZone) }}</time>
 
       <ol class="past" :class="pulled && 'is-pulled'" aria-label="Done today" @animationend="pulled = false">
         <li v-for="t in done.slice(-2)" :key="t.id" class="row side">

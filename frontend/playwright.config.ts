@@ -1,8 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
 // Runs against a running stack: the API with APP_ENV=test (for /auth/test-login)
-// and the frontend. Locally that is `make run` + `pnpm dev`; in CI it is
-// deploy/docker-compose.e2e.yml plus the generated site served on :3000.
+// and the frontend, as in deploy/docker-compose.e2e.yml.
 export default defineConfig({
   testDir: 'e2e',
   timeout: 30_000,

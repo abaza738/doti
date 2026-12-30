@@ -140,6 +140,61 @@ func TestExportKeepsRunningTime(t *testing.T) {
 	}
 }
 
+// Importing the same file again adds nothing and keeps later edits; what was
+// deleted since comes back.
+func TestImportTwice(t *testing.T) {
+	a := newUser(t)
+	p := a.must(201, "POST", "/api/people", map[string]any{"name": "Kim"})["id"]
+	g := a.must(201, "POST", "/api/goals", map[string]any{"title": "Goal"})["id"].(string)
+	a.must(201, "POST", "/api/goals/"+g+"/checkins", map[string]any{"text": "progress"})
+	a.must(201, "POST", "/api/commitments", map[string]any{"personId": p, "text": "Owe"})
+	keep := a.must(201, "POST", "/api/entries", map[string]any{"text": "Keep", "date": today(), "personIds": []any{p}})["id"].(string)
+	a.must(201, "POST", "/api/entries/"+keep+"/win", map[string]any{"goalId": g})
+	a.must(201, "POST", "/api/entries", map[string]any{"text": "Delete", "date": today()})
+	file := a.must(200, "GET", "/api/export.json", nil)
+
+	added := func(c *client, want map[string]float64) {
+		t.Helper()
+		counts := c.must(200, "POST", "/api/import", file)["counts"].(map[string]any)
+		for k, n := range counts {
+			if k != "peopleMerged" && n.(float64) != want[k] {
+				t.Fatalf("%s: added %v, want %v (%v)", k, n, want[k], counts)
+			}
+		}
+	}
+	added(a, nil) // the account it came from has everything
+
+	b := newUser(t)
+	added(b, map[string]float64{"people": 1, "goals": 1, "goal_checkins": 1, "commitments": 1, "entries": 2, "entry_people": 1, "wins": 1})
+	added(b, nil)
+
+	person := items(b.must(200, "GET", "/api/people", nil))[0].(map[string]any)["id"].(string)
+	b.must(200, "PATCH", "/api/people/"+person, map[string]any{"name": "Kimberly"})
+	for _, x := range items(b.must(200, "GET", "/api/entries", nil)) {
+		e := x.(map[string]any)
+		if e["text"] == "Keep" {
+			b.must(200, "PATCH", "/api/entries/"+e["id"].(string), map[string]any{"text": "Edited"})
+		} else {
+			b.must(204, "DELETE", "/api/entries/"+e["id"].(string), nil)
+		}
+	}
+	added(b, map[string]float64{"entries": 1})
+	added(b, nil)
+	texts := map[any]int{}
+	for _, x := range items(b.must(200, "GET", "/api/entries", nil)) {
+		texts[x.(map[string]any)["text"]]++
+	}
+	if len(texts) != 2 || texts["Edited"] != 1 || texts["Delete"] != 1 {
+		t.Fatalf("entries: %v", texts)
+	}
+
+	// a win written here for an entry whose imported win was deleted stays
+	w := items(b.must(200, "GET", "/api/wins", nil))[0].(map[string]any)
+	b.must(204, "DELETE", "/api/wins/"+w["id"].(string), nil)
+	b.must(201, "POST", "/api/entries/"+w["entryId"].(string)+"/win", map[string]any{})
+	added(b, map[string]float64{"wins": 1})
+}
+
 // Seconds are cut, not rounded, so a timer never steps back on a refetch.
 func TestSecondsAreFloored(t *testing.T) {
 	integration(t)

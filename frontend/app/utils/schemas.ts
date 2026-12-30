@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+// Zod would try eval for speed, which the content policy blocks and Firefox reports.
+z.config({ jitless: true })
+
 // Mirrors the Go validation: trimmed text, 1000 chars for text, 100 for
 // names and titles, 30 per tag and 10 tags per item.
 

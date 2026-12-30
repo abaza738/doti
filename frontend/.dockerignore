@@ -1,0 +1,8 @@
+node_modules
+.nuxt
+.output
+.env
+e2e
+tests
+test-results
+playwright-report

@@ -207,14 +207,21 @@ export function useActions() {
   const updateCommitment = (id: string, change: Partial<CommitmentInput>) =>
     update<Commitment>('commitments', `/api/commitments/${id}`, id, change as Partial<Commitment>)
 
-  /** Done or dropped, with Undo; open reopens. */
+  /** Done or dropped, with Undo; open reopens. Undo is there at once, as in softDelete. */
   async function setCommitmentStatus(c: Commitment, status: Commitment['status']) {
     const completedAt = status === 'open' ? null : now()
-    await update<Commitment>('commitments', `/api/commitments/${c.id}`, c.id, { status, completedAt }, { status })
-    if (status === 'done') celebrate()
-    if (status !== 'open') {
-      toasts.undo(status === 'done' ? 'Marked done.' : 'Dropped.', () => setCommitmentStatus({ ...c, status }, 'open').catch(() => {}))
+    const saved = update<Commitment>('commitments', `/api/commitments/${c.id}`, c.id, { status, completedAt }, { status })
+    const toast = status === 'open' ? null : toasts.undo(status === 'done' ? 'Marked done.' : 'Dropped.', async () => {
+      if (!await saved.then(() => true, () => false)) return // not saved: update said why
+      setCommitmentStatus({ ...c, status }, 'open').catch(() => {})
+    })
+    try {
+      await saved
+    } catch (e) {
+      if (toast !== null) toasts.dismiss(toast)
+      throw e
     }
+    if (status === 'done') celebrate()
   }
   const deleteCommitment = (id: string) => remove('commitments', `/api/commitments/${id}`, id, ['people'])
 

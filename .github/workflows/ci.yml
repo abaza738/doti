@@ -21,7 +21,7 @@ jobs:
           cache-dependency-path: backend/go.sum
       - run: go vet ./...
       - run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
-      - run: go test ./... # integration tests use testcontainers (Docker is on the runner)
+      - run: go test -race ./... # integration tests use testcontainers (Docker is on the runner)
 
   frontend:
     runs-on: ubuntu-latest
@@ -42,17 +42,11 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
-      - run: pnpm generate
-        env:
-          NUXT_PUBLIC_API_BASE: http://localhost:8080
       - run: docker compose -f ../deploy/docker-compose.e2e.yml up -d --build --wait
       - run: pnpm exec playwright install --with-deps chromium firefox
-      - name: Serve the built site
-        run: npx --yes serve@14 -s .output/public -l 3000 &
-      - run: npx --yes wait-on@8 http://localhost:3000 http://localhost:8080/healthz
       - run: pnpm e2e
       - if: failure()
-        run: docker compose -f ../deploy/docker-compose.e2e.yml logs api
+        run: docker compose -f ../deploy/docker-compose.e2e.yml logs api web
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -63,6 +57,11 @@ jobs:
     if: github.ref == 'refs/heads/master' && github.event_name == 'push'
     needs: [backend, frontend]
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { name: api, context: backend }
+          - { name: web, context: frontend }
     permissions:
       contents: read
       packages: write
@@ -74,10 +73,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: name
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/doti-api" >> "$GITHUB_OUTPUT"
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/doti-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
-          context: backend
+          context: ${{ matrix.context }}
           push: true
           tags: |
             ${{ steps.name.outputs.image }}:latest

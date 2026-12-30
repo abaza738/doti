@@ -1,6 +1,6 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test'
 
-export const API = process.env.E2E_API ?? 'http://localhost:8080'
+export const API = process.env.E2E_API ?? 'http://localhost:3000'
 const ORIGIN = process.env.E2E_BASE ?? 'http://localhost:3000'
 export const headers = { 'Origin': ORIGIN, 'Content-Type': 'application/json' }
 

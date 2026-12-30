@@ -1,18 +1,36 @@
-# Production: API, Postgres, Caddy (HTTPS) and nightly backups.
+# Production: the site, the API, Postgres, a Cloudflare Tunnel in front and
+# nightly backups. Only the tunnel is reachable from outside; no port is opened.
 # Usage on the server: put this folder at /opt/doti, fill .env, run
 #   docker compose up -d
 name: doti
 services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+    depends_on: [web]
+    networks: [edge]
+
+  # The built frontend, and the way to the API on the same address.
+  web:
+    image: ${REGISTRY:-ghcr.io/abaza738}/doti-web:latest
+    restart: unless-stopped
+    depends_on: [api]
+    networks: [edge]
+
   api:
-    image: ${API_IMAGE:-ghcr.io/OWNER/doti-api:latest}
+    image: ${REGISTRY:-ghcr.io/abaza738}/doti-api:latest
     restart: unless-stopped
     env_file: .env
     environment:
       APP_ENV: production
       PORT: "8080"
       DATABASE_URL: postgres://doti:${POSTGRES_PASSWORD}@db:5432/doti?sslmode=disable
-      FRONTEND_URL: https://${FRONTEND_DOMAIN}
-      API_URL: https://${API_DOMAIN}
+      FRONTEND_URL: https://${DOMAIN:?set DOMAIN in .env}
+      API_URL: https://${DOMAIN}
+      COOKIE_DOMAIN: .${DOMAIN}
     depends_on:
       db:
         condition: service_healthy
@@ -37,22 +55,6 @@ services:
       test: ["CMD-SHELL", "pg_isready -U doti"]
       interval: 5s
       retries: 20
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on: [api]
-    networks: [edge]
 
   backup:
     image: postgres:16-alpine
@@ -79,5 +81,3 @@ networks:
 
 volumes:
   pgdata:
-  caddy_data:
-  caddy_config:

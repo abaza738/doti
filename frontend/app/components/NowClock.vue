@@ -6,13 +6,19 @@ import { clockTime, formatDuration } from '~/utils/time'
 
 const { state, clockedSeconds } = useNow()
 const actions = useActions()
+const me = useMe()
 const clock = computed(() => state.data?.clock ?? null)
 const parts = computed(() => {
   const m = Math.floor(clockedSeconds.value / 60)
   const two = (n: number) => String(n).padStart(2, '0')
   return [{ digits: two(Math.floor(m / 60)), unit: 'hours' }, { digits: two(m % 60), unit: 'minutes today' }]
 })
-const press = () => (clock.value ? actions.clockOut() : actions.clockIn()).catch(() => {})
+// The button turns from out to in as soon as the server answers, so the second
+// half of a double click, or a held key, would undo the first.
+function press(e: MouseEvent) {
+  if (e.detail > 1) return
+  (clock.value ? actions.clockOut() : actions.clockIn()).catch(() => {})
+}
 </script>
 
 <template>
@@ -26,9 +32,9 @@ const press = () => (clock.value ? actions.clockOut() : actions.clockIn()).catch
     <div class="flex items-center justify-between gap-3 min-w-0">
       <div class="min-w-0">
         <p class="font-semibold">{{ clock ? 'Clocked in' : 'Clocked out' }}</p>
-        <p v-if="clock" class="meta">since {{ clockTime(clock.since) }}</p>
+        <p v-if="clock" class="meta">since {{ clockTime(clock.since, me.timeZone) }}</p>
       </div>
-      <button type="button" class="push" @click="press"><span>Clock {{ clock ? 'out' : 'in' }}</span></button>
+      <button type="button" class="push" @click="press" @keydown="$event.repeat && $event.preventDefault()"><span>Clock {{ clock ? 'out' : 'in' }}</span></button>
     </div>
   </section>
 </template>

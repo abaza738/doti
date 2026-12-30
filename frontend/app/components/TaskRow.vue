@@ -72,7 +72,7 @@ const why = computed(() => {
       <button type="button" class="it-hit" :aria-expanded="!!open" @click="emit('toggle')">
         <span class="it-title" :class="[kind === 'done' ? 'text-muted' : 'font-medium', !open && 'line-clamp-3']"><span class="mr-2">{{ task.text }}</span><span v-if="people" class="meta font-normal inline-block max-w-full">{{ people }}</span></span>
         <template v-if="kind === 'done'">
-          <span class="meta">{{ task.completedAt ? clockTime(task.completedAt) : '' }}</span>
+          <span class="meta">{{ task.completedAt ? clockTime(task.completedAt, me.timeZone) : '' }}</span>
           <span class="meta min-w-[46px] text-right whitespace-nowrap">{{ task.todaySeconds ? formatSpent(task.todaySeconds) : '' }}</span>
         </template>
         <span v-else class="it-time meta whitespace-nowrap">{{ time }}</span>
