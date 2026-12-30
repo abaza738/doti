@@ -50,6 +50,9 @@ func TestSignVerify(t *testing.T) {
 
 func TestAllowlist(t *testing.T) {
 	c := &config.Config{AllowedEmails: map[string]bool{"me@example.com": true}}
+	if open := (&config.Config{AllowedEmails: map[string]bool{"*": true}}); !open.EmailAllowed("you@example.com") || open.EmailAllowed("") {
+		t.Fatal("* must allow every email, but not a missing one")
+	}
 	if !c.EmailAllowed("Me@Example.com ") || c.EmailAllowed("you@example.com") || c.EmailAllowed("") {
 		t.Fatal("allowlist check wrong")
 	}

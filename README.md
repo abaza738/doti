@@ -1,6 +1,6 @@
 # doti
 
-A personal work tracker for one person: what you did, what you owe people, what they owe you, your goals, and evidence for your next review.
+A personal work tracker: what you did, what you owe people, what they owe you, your goals, and evidence for your next review.
 
 ## Features
 
@@ -16,7 +16,7 @@ A personal work tracker for one person: what you did, what you owe people, what 
 - Live sync across devices over server-sent events
 - Reminder emails: weekly review and daily digest
 - Export as JSON or CSV, import from JSON, delete account
-- Google sign-in, limited to an email allowlist
+- Google sign-in, open to anyone or limited to an email allowlist
 
 ## Stack
 

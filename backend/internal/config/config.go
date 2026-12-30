@@ -118,6 +118,7 @@ func Load() (*Config, error) {
 }
 
 // EmailAllowed reports whether email is on the allowlist (case-insensitive).
+// A * on the list allows everyone.
 func (c *Config) EmailAllowed(email string) bool {
-	return email != "" && c.AllowedEmails[strings.ToLower(strings.TrimSpace(email))]
+	return email != "" && (c.AllowedEmails["*"] || c.AllowedEmails[strings.ToLower(strings.TrimSpace(email))])
 }
