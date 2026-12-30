@@ -6,7 +6,11 @@ test('no console errors in normal use', async ({ page, context }, info) => {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('pageerror', e => errors.push(String(e)))
 
-  // signed out: the app goes to /sign-in without a failing request
+  // signed out: the home page says what doti is, without a sign-in
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Your Google account' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy')
+  // the app itself goes to /sign-in without a failing request
   await page.goto('/log')
   await expect(page).toHaveURL(/\/sign-in$/)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
