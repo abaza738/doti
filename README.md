@@ -17,6 +17,7 @@ A personal work tracker: what you did, what you owe people, what they owe you, y
 - Reminder emails: weekly review and daily digest
 - Export as JSON or CSV, import from JSON, delete account
 - Google sign-in, open to anyone or limited to an email allowlist
+- Admin page with usage totals, for one account (`ADMIN_EMAIL`)
 
 ## Stack
 

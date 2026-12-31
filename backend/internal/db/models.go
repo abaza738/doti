@@ -21,6 +21,10 @@ type AuthIdentity struct {
 	CreatedAt      time.Time `json:"createdAt"`
 }
 
+type BackupRun struct {
+	FinishedAt time.Time `json:"finishedAt"`
+}
+
 type ClockPeriod struct {
 	ID        uuid.UUID  `json:"id"`
 	UserID    uuid.UUID  `json:"-"`
@@ -70,6 +74,11 @@ type Entry struct {
 type EntryPerson struct {
 	EntryID  uuid.UUID `json:"entryId"`
 	PersonID uuid.UUID `json:"personId"`
+}
+
+type ErrorCount struct {
+	Day   dates.Date `json:"day"`
+	Count int32      `json:"count"`
 }
 
 type Goal struct {

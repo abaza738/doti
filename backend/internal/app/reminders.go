@@ -95,6 +95,12 @@ func (a *App) Purge(ctx context.Context) {
 	if _, err := a.pool.Exec(ctx, "delete from reminder_log where for_date < current_date - 60"); err != nil {
 		a.log.Error("purge reminder_log failed", "err", err)
 	}
+	if _, err := a.pool.Exec(ctx, "delete from error_counts where day < current_date - 60"); err != nil {
+		a.log.Error("purge error_counts failed", "err", err)
+	}
+	if _, err := a.pool.Exec(ctx, "delete from backup_runs where finished_at < now() - interval '60 days'"); err != nil {
+		a.log.Error("purge backup_runs failed", "err", err)
+	}
 }
 
 // RunReminders sends what is due at instant now, in each user's time zone.

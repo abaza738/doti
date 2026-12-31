@@ -6,6 +6,7 @@ export type MeUpdate = S['MeUpdate']
 export type Session = S['Session']
 export type Badges = S['Badges']
 export type LogStats = S['LogStats']
+export type AdminStats = S['AdminStats']
 /** A line about work. Unfinished it is a task, on Now; done it is in the log. */
 export type Entry = S['Entry']
 export type EntryInput = S['EntryInput']

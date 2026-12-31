@@ -45,6 +45,13 @@ func (h *Hub) Subscribe(user uuid.UUID) (chan Event, func()) {
 	}
 }
 
+// Users counts the people with the app open.
+func (h *Hub) Users() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs)
+}
+
 func (h *Hub) Publish(user uuid.UUID, ev Event) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

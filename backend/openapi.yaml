@@ -282,6 +282,15 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LogStats" } } } }
 
+  /api/admin/stats:
+    get:
+      summary: Usage totals, for the admin only
+      description: Totals over all users, without names, emails, texts or ids. Anyone but the admin gets a 404.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AdminStats" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /api/people:
     get:
       parameters:
@@ -645,7 +654,7 @@ components:
     Me:
       type: object
       required: [id, email, displayName, avatarUrl, timeZone, weekStart, reviewDay, theme, reviewReminderEnabled, reviewReminderTime,
-        digestEnabled, digestTime, createdAt, updatedAt, identities, providers, today, emailEnabled]
+        digestEnabled, digestTime, createdAt, updatedAt, identities, providers, today, emailEnabled, isAdmin]
       properties:
         id: { $ref: "#/components/schemas/UUID" }
         email: { type: string }
@@ -670,6 +679,7 @@ components:
         providers: { type: array, items: { type: string, enum: [google, github] }, description: Providers configured on the server }
         today: { $ref: "#/components/schemas/Date" }
         emailEnabled: { type: boolean, description: SMTP is configured }
+        isAdmin: { type: boolean, description: May open the admin page }
     MeUpdate:
       type: object
       properties:
@@ -700,6 +710,76 @@ components:
         overdueIOwe: { type: integer }
         goalsMissingCheckin: { type: integer }
         reviewDue: { type: boolean }
+    AdminShare:
+      type: object
+      required: [count, of]
+      properties: { count: { type: integer }, of: { type: integer } }
+    AdminStats:
+      type: object
+      required: [daily, periods, people, started, features, followThrough, health]
+      properties:
+        daily: { type: boolean, description: Periods are days instead of weeks }
+        periods:
+          type: array
+          items:
+            type: object
+            required: [from, to, active, daysUsed, new, total]
+            properties:
+              from: { $ref: "#/components/schemas/Date" }
+              to: { $ref: "#/components/schemas/Date" }
+              active: { type: integer }
+              daysUsed: { type: number, description: Days with activity in the 7 days up to `to`, per active person }
+              new: { type: integer }
+              total: { type: integer }
+        people:
+          type: object
+          description: The last 7 days, and the 7 days before them
+          required: [total, new, newBefore, active, activeBefore, daysUsed, daysUsedBefore]
+          properties:
+            total: { type: integer }
+            new: { type: integer }
+            newBefore: { type: integer }
+            active: { type: integer }
+            activeBefore: { type: integer }
+            daysUsed: { type: number }
+            daysUsedBefore: { type: number }
+        started:
+          type: object
+          required: [signedUp, finishedTask, week2, week4, quiet]
+          properties:
+            signedUp: { type: integer }
+            finishedTask: { type: integer }
+            week2: { $ref: "#/components/schemas/AdminShare" }
+            week4: { $ref: "#/components/schemas/AdminShare" }
+            quiet: { $ref: "#/components/schemas/AdminShare" }
+        features:
+          type: array
+          items:
+            type: object
+            required: [key, tried, still, window, last7, before7]
+            properties:
+              key: { type: string, enum: [tasks, log, time, clock, commitments, goals, wins, reviews] }
+              tried: { type: integer }
+              still: { type: integer, description: People who used it in the last `window` days }
+              window: { type: integer }
+              last7: { type: [integer, "null"], description: Null when only 1 or 2 people made it. Hours for time. }
+              before7: { type: [integer, "null"] }
+        followThrough:
+          type: object
+          description: Percent, null with fewer than 3 people
+          required: [tasks, commitments]
+          properties:
+            tasks: { type: [integer, "null"] }
+            commitments: { type: [integer, "null"] }
+        health:
+          type: object
+          required: [errors, stuckClocks, lastBackupAt, databaseBytes, openNow]
+          properties:
+            errors: { type: integer }
+            stuckClocks: { type: integer }
+            lastBackupAt: { anyOf: [{ $ref: "#/components/schemas/DateTime" }, { type: "null" }] }
+            databaseBytes: { type: integer }
+            openNow: { type: integer }
     ChangeEvent:
       type: object
       required: [type, resource, id]

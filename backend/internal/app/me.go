@@ -40,6 +40,7 @@ type meOut struct {
 	Providers    []string      `json:"providers"`
 	Today        dates.Date    `json:"today"`
 	EmailEnabled bool          `json:"emailEnabled"`
+	IsAdmin      bool          `json:"isAdmin"` // only shows the link; requireAdmin decides
 }
 
 func (a *App) meResponse(r *http.Request, u db.User) (meOut, error) {
@@ -47,7 +48,11 @@ func (a *App) meResponse(r *http.Request, u db.User) (meOut, error) {
 	if err != nil {
 		return meOut{}, err
 	}
-	out := meOut{User: u, Identities: []identityOut{}, Providers: []string{},
+	admin, err := a.isAdmin(r.Context(), u.ID)
+	if err != nil {
+		return meOut{}, err
+	}
+	out := meOut{User: u, IsAdmin: admin, Identities: []identityOut{}, Providers: []string{},
 		Today: dates.Today(a.now(), userLoc(u)), EmailEnabled: a.cfg.SMTPHost != ""}
 	for _, i := range ids {
 		out.Identities = append(out.Identities, identityOut{i.Provider, i.Email})

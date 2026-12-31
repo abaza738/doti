@@ -16,7 +16,9 @@ prune() { # dir keep
 run_backup() {
   day=$(date -u +%F)
   file=/backups/daily/doti-$day.dump
-  pg_dump --format=custom --no-owner --file="$file.tmp" && mv "$file.tmp" "$file"
+  pg_dump --format=custom --no-owner --file="$file.tmp" && mv "$file.tmp" "$file" || return 1
+  # The admin page shows this time. The API itself never sees the backups.
+  psql -qc "insert into backup_runs default values" || echo "could not record the backup time" >&2
   [ "$(date -u +%u)" = 7 ] && cp "$file" /backups/weekly/
   prune /backups/daily 14
   prune /backups/weekly 8

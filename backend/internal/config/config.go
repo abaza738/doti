@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -18,6 +19,7 @@ type Config struct {
 	CookieDomain  string // e.g. .example.com; empty in development
 	SessionSecret []byte
 	AllowedEmails map[string]bool
+	AdminEmail    string // who sees /admin; empty means nobody
 
 	GoogleClientID, GoogleClientSecret string
 	GitHubClientID, GitHubClientSecret string
@@ -85,6 +87,10 @@ func Load() (*Config, error) {
 		if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
 			c.AllowedEmails[e] = true
 		}
+	}
+	c.AdminEmail = get("ADMIN_EMAIL", false)
+	if c.AdminEmail != "" && !regexp.MustCompile(`^[!-~]+@[!-~]+$`).MatchString(c.AdminEmail) || strings.ContainsAny(c.AdminEmail, "*,;") {
+		errs = append(errs, "ADMIN_EMAIL must be one email address, or empty")
 	}
 	if (c.GoogleClientID == "") != (c.GoogleClientSecret == "") {
 		errs = append(errs, "set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither")

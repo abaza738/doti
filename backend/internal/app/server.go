@@ -155,6 +155,8 @@ func (a *App) Handler() http.Handler {
 	auth("GET /api/export.zip", a.exportZIP)
 	auth("POST /api/import", a.importData)
 
+	auth("GET /api/admin/stats", a.requireAdmin(a.adminStats))
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]any{"error": errNotFound()})
 	})
@@ -223,6 +225,9 @@ func (a *App) requestLog(next http.Handler) http.Handler {
 				if rec.status == 200 {
 					writeJSON(rec, 500, map[string]any{"error": apiError{Code: "internal", Message: "Something went wrong. Try again."}})
 				}
+			}
+			if rec.status >= 500 {
+				a.countError()
 			}
 			if r.URL.Path != "/healthz" {
 				a.log.Info("request", "method", r.Method, "path", r.URL.Path, "status", rec.status,

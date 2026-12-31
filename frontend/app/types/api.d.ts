@@ -1216,6 +1216,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage totals, for the admin only
+         * @description Totals over all users, without names, emails, texts or ids. Anyone but the admin gets a 404.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminStats"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/people": {
         parameters: {
             query?: never;
@@ -2803,6 +2844,8 @@ export interface components {
             today: components["schemas"]["Date"];
             /** @description SMTP is configured */
             emailEnabled: boolean;
+            /** @description May open the admin page */
+            isAdmin: boolean;
         };
         MeUpdate: {
             displayName?: string | null;
@@ -2829,6 +2872,63 @@ export interface components {
             overdueIOwe: number;
             goalsMissingCheckin: number;
             reviewDue: boolean;
+        };
+        AdminShare: {
+            count: number;
+            of: number;
+        };
+        AdminStats: {
+            /** @description Periods are days instead of weeks */
+            daily: boolean;
+            periods: {
+                from: components["schemas"]["Date"];
+                to: components["schemas"]["Date"];
+                active: number;
+                /** @description Days with activity in the 7 days up to `to` */
+                daysUsed: number;
+                new: number;
+                total: number;
+            }[];
+            /** @description The last 7 days, and the 7 days before them */
+            people: {
+                total: number;
+                new: number;
+                newBefore: number;
+                active: number;
+                activeBefore: number;
+                daysUsed: number;
+                daysUsedBefore: number;
+            };
+            started: {
+                signedUp: number;
+                finishedTask: number;
+                week2: components["schemas"]["AdminShare"];
+                week4: components["schemas"]["AdminShare"];
+                quiet: components["schemas"]["AdminShare"];
+            };
+            features: {
+                /** @enum {string} */
+                key: "tasks" | "log" | "time" | "clock" | "commitments" | "goals" | "wins" | "reviews";
+                tried: number;
+                /** @description People who used it in the last `window` days */
+                still: number;
+                window: number;
+                /** @description Null when only 1 or 2 people made it. Hours for time. */
+                last7: number | null;
+                before7: number | null;
+            }[];
+            /** @description Percent, null with fewer than 3 people */
+            followThrough: {
+                tasks: number | null;
+                commitments: number | null;
+            };
+            health: {
+                errors: number;
+                stuckClocks: number;
+                lastBackupAt: components["schemas"]["DateTime"] | null;
+                databaseBytes: number;
+                openNow: number;
+            };
         };
         ChangeEvent: {
             /** @constant */

@@ -35,6 +35,7 @@ async function signOut() {
           <DropdownMenuContent class="menu" align="end" :side-offset="6">
             <div class="px-2 py-1.5 meta truncate max-w-[240px]">{{ me.me?.email }}</div>
             <DropdownMenuSeparator class="h-px bg-line my-1" />
+            <DropdownMenuItem v-if="me.me?.isAdmin" class="menu-item" @select="navigateTo('/admin')">Admin</DropdownMenuItem>
             <DropdownMenuItem class="menu-item" @select="navigateTo('/settings')">Settings <kbd class="kbd ml-auto">g s</kbd></DropdownMenuItem>
             <DropdownMenuItem as="a" class="menu-item" :href="api.base + '/api/export.json'">Export as JSON</DropdownMenuItem>
             <DropdownMenuItem as="a" class="menu-item" :href="api.base + '/api/export.zip'">Export as CSV (ZIP)</DropdownMenuItem>
